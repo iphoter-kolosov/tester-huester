@@ -17,6 +17,7 @@ import {
 import { resolveProjectKey } from '@/lib/projectKey'
 import { isAuthed } from '@/lib/auth'
 import { participantsOf } from '@/lib/roster'
+import { declaredAgent, NAME_YOURSELF_HINT } from '@/lib/agentHeader'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -60,8 +61,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
  * exactly the identity those clients have always been shown under in the journal and the comment thread. What
  * changes with the roster is only that an inferred name is never REGISTERED as an agent: see resolveSpeaker.
  */
-function agentSpeaker(body: Record<string, unknown>, projectName: string, projectId: string): Speaker {
-  return resolveSpeaker(body.agent, normalizeIdentity(projectName) ?? projectId)
+function agentSpeaker(req: Request, body: Record<string, unknown>, projectName: string, projectId: string): Speaker {
+  return resolveSpeaker(declaredAgent(body.agent, req), normalizeIdentity(projectName) ?? projectId)
 }
 
 // Write endpoint with two authorized callers:
@@ -106,7 +107,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
     const speaker: Speaker = delegated
       ? { identity: IDENTITY_OWNER, rosterHandle: IDENTITY_OWNER }
-      : agentSpeaker(body, project.name, project.id)
+      : agentSpeaker(req, body, project.name, project.id)
     const actor: Actor = { kind: delegated ? 'owner' : 'agent', identity: speaker.identity }
     let takenBy: string | null = null
     if (hasTakenBy) {
@@ -176,7 +177,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
           actor,
         )
       : null
-    if (decision && !decision.ok) return NextResponse.json({ ok: false, ...decision.err }, { status: 400 })
+    if (decision && !decision.ok) {
+      // A refusal to an agent that never said who it is reads as "you may not" when the truth is "I could not tell it
+      // was you" — say so, or it retries the same anonymous call (85b795cf).
+      const err = { ...decision.err }
+      if (err.error === 'not_your_call' && actor.kind === 'agent' && !speaker.rosterHandle) err.message = `${err.message ?? ''}${NAME_YOURSELF_HINT}`
+      return NextResponse.json({ ok: false, ...err }, { status: 400 })
+    }
 
     if (hasAssignee) {
       if (!repo.setAssignee(report.id, assignee)) return NextResponse.json({ ok: false, error: 'not_found' }, { status: 404 })

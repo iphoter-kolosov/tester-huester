@@ -10,6 +10,7 @@ import {
   type AgentProfile,
 } from '@th/db'
 import { isAuthed } from '@/lib/auth'
+import { declaredAgent } from '@/lib/agentHeader'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -124,7 +125,7 @@ export async function POST(req: Request) {
   if ('error' in read) return read.error
   const body = read.body
 
-  const declared = normalizeIdentity(body.agent)
+  const declared = normalizeIdentity(declaredAgent(body.agent, req))
   const handle = auth.owner ? IDENTITY_OWNER : declared
   if (!handle) {
     return NextResponse.json(

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { repo, normalizeIdentity } from '@th/db'
 import { resolveProjectKey } from '@/lib/projectKey'
+import { declaredAgent } from '@/lib/agentHeader'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -37,7 +38,7 @@ export async function POST(req: Request) {
   if (!sessionId) {
     return NextResponse.json({ ok: false, error: 'missing_session', message: 'Send "session": the process\'s session id.' }, { status: 400 })
   }
-  const agent = normalizeIdentity(body.agent)
+  const agent = normalizeIdentity(declaredAgent(body.agent, req))
   if (!agent) {
     return NextResponse.json({ ok: false, error: 'missing_agent', message: 'Send "agent": the handle this session signs as.' }, { status: 400 })
   }

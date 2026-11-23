@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { repo, normalizeIdentity, UPDATE_FILTERS, type ChangeEvent, type UpdateFilter } from '@th/db'
 import { resolveProjectKey } from '@/lib/projectKey'
+import { declaredAgent } from '@/lib/agentHeader'
 import { participantsOf } from '@/lib/roster'
 
 export const runtime = 'nodejs'
@@ -116,7 +117,7 @@ export async function POST(req: Request) {
   if (!Number.isFinite(seq) || seq < 0) return NextResponse.json({ ok: false, error: 'bad_cursor' }, { status: 400 })
   // Ack under the same identity the read was made under, or the agent advances a position it is not the one
   // reading from. The query string is accepted too, so the ack looks like the GET it belongs to.
-  const agent = normalizeIdentity(body.agent) ?? normalizeIdentity(new URL(req.url).searchParams.get('agent'))
+  const agent = normalizeIdentity(declaredAgent(body.agent, req)) ?? normalizeIdentity(new URL(req.url).searchParams.get('agent'))
   // An ack is the cheapest honest liveness signal there is: the agent named itself and moved its own position, so
   // it is running right now. There is no fallback here — an unnamed ack moves the shared project cursor and says
   // nothing about who did it, so it registers nobody.

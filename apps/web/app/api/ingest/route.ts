@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { repo, checkAssignee, checkHandover, resolveSpeaker, MAX_ATTACHMENTS, IDENTITY_EXTENSION, IDENTITY_OWNER, type Attachment, type ReportType, type Severity } from '@th/db'
 import { storage } from '@/lib/storage'
+import { declaredAgent, AGENT_HEADER } from '@/lib/agentHeader'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -18,7 +19,7 @@ const asSeverity = (v: unknown): Severity => (typeof v === 'string' && (SEVERITI
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'content-type, x-ingest-key',
+  'Access-Control-Allow-Headers': `content-type, x-ingest-key, ${AGENT_HEADER}`,
 }
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : null)
 
@@ -116,7 +117,7 @@ export async function POST(req: Request) {
   // pressing the button, so he is recorded as the filer, which is what lets him VERIFY his own ticket (only the
   // filer or the owner may). The channel it came through is not lost: `via` below records the extension. The old
   // fallback made the filer 'extension', an identity nobody can act as, which is why owner captures sat unclosable.
-  const filer = resolveSpeaker(body.creator, IDENTITY_OWNER)
+  const filer = resolveSpeaker(declaredAgent(body.creator, req), IDENTITY_OWNER)
   const creator = filer.identity
   // Registered before the address is judged, so an agent filing its first task is already on the roster and may
   // address the ticket back to itself.
@@ -243,9 +244,10 @@ export async function POST(req: Request) {
     note,
     creator,
     assignee,
-    // Everything through this endpoint arrived by the extension; recording the channel keeps the provenance the
-    // owner-as-filer change would otherwise erase.
-    via: IDENTITY_EXTENSION,
+    // An unnamed post is the extension's — recording the channel keeps the provenance the owner-as-filer change would
+    // otherwise erase. An agent that named itself (create_task, curl) is not the extension, and saying so would be
+    // false provenance on its ticket (85b795cf).
+    via: filer.rosterHandle ? null : IDENTITY_EXTENSION,
     screenshotUrl,
     pageUrl: clip(body.pageUrl, 2000),
     viewport: clip(body.viewport, 40),

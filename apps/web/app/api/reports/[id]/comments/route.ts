@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { repo, normalizeIdentity, normalizeVerifyUrl, normalizeSteps, resolveSpeaker, IDENTITY_OWNER } from '@th/db'
 import { isAuthed } from '@/lib/auth'
+import { declaredAgent } from '@/lib/agentHeader'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -66,7 +67,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // that does not still posts under the board's name, exactly as before — but that name does NOT become an agent,
   // because a thread signed "erental" is a board talking to itself and no reader can tell two agents apart in it.
   const speaker = r.project
-    ? resolveSpeaker(body.agent, normalizeIdentity(r.project.name) ?? r.project.id)
+    ? resolveSpeaker(declaredAgent(body.agent, req), normalizeIdentity(r.project.name) ?? r.project.id)
     : { identity: IDENTITY_OWNER, rosterHandle: IDENTITY_OWNER }
   if (speaker.rosterHandle) repo.touchAgent(speaker.rosterHandle, r.report.projectId)
 

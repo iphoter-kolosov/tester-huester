@@ -9,7 +9,8 @@
     "dev": "next dev -p 4319",
     "build": "next build",
     "start": "next start -p 4319",
-    "legacy-e2e": "tsx scripts/legacy-e2e.mts"
+    "legacy-e2e": "tsx scripts/legacy-e2e.mts",
+    "rest-identity-e2e": "tsx scripts/rest-identity-e2e.mts"
   },
   "dependencies": {
     "@th/core": "workspace:*",
