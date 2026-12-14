@@ -8,8 +8,9 @@ export const ROUTE_AGENTS = '/agents'
 export const ROUTE_STATS = '/stats'
 export const ROUTE_SETUP = '/setup'
 export const ROUTE_CONNECT = '/agents/connect'
+export const ROUTE_BROWSERS = '/browsers'
 
-export type NavKey = 'mine' | 'manager' | 'tickets' | 'agents' | 'stats' | 'setup'
+export type NavKey = 'mine' | 'manager' | 'tickets' | 'agents' | 'stats' | 'browsers' | 'setup'
 
 export type NavItem = {
   key: NavKey
@@ -31,6 +32,8 @@ export const NAV: readonly NavItem[] = [
   // Диагностический экран без цифры на рельсе: аналитику открывают за ответом, а не по счётчику, и лишнее число
   // рядом с «Моим ходом» размывало бы единственную цифру, которой стоит гореть.
   { key: 'stats', href: ROUTE_STATS, label: 'Статистика', hint: 'Здоровье агентов, заторы, поток и здоровье системы', countTone: 'none' },
+  // Чьи браузеры шлют замечания и в какие проекты. Цифры нет: экран открывают, когда добавляют человека.
+  { key: 'browsers', href: ROUTE_BROWSERS, label: 'Браузеры', hint: 'Кто снимает замечания и в какие проекты они идут', countTone: 'none' },
 ]
 
 // Настройка живёт отдельно и внизу: ключи и проекты нужны примерно дважды в месяц, а места на главном

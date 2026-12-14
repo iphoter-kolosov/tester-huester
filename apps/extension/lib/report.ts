@@ -12,6 +12,8 @@ export const DEFAULT_SEVERITY: Severity = 'med'
 // so the content script and any other client build reports identically.
 export type ReportPayload = {
   ingestKey: string
+  // The paired person's token (lib/config.ts) — the board decides the projects from it, not from `project`.
+  browserToken?: string
   note: string
   type: ReportType
   severity: Severity
@@ -28,6 +30,7 @@ export type ReportPayload = {
 
 export function buildReport(o: {
   ingestKey: string
+  browserToken?: string | null
   note: string
   type?: ReportType
   severity?: Severity | null
@@ -42,6 +45,7 @@ export function buildReport(o: {
 }): ReportPayload {
   return {
     ingestKey: o.ingestKey,
+    browserToken: o.browserToken || undefined,
     note: o.note.trim(),
     type: o.type ?? DEFAULT_TYPE,
     severity: o.severity ?? DEFAULT_SEVERITY,

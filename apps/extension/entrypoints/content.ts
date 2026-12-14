@@ -1565,6 +1565,7 @@ function mount(shot: string, context: ReproBundle | null, draft: Draft | null, g
 
     const payload = buildReport({
       ingestKey: cfg.ingestKey,
+      browserToken: cfg.browserToken,
       note: note.value,
       type,
       severity,

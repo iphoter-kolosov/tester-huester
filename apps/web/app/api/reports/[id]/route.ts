@@ -18,6 +18,7 @@ import { resolveProjectKey } from '@/lib/projectKey'
 import { isAuthed } from '@/lib/auth'
 import { participantsOf } from '@/lib/roster'
 import { declaredAgent, NAME_YOURSELF_HINT } from '@/lib/agentHeader'
+import { browserScope } from '@/lib/browserAuth'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -46,12 +47,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     report.takenBy,
     ...comments.filter((c) => c.authorKind === 'agent').map((c) => c.author),
   ])
+  const browser = browserScope(report.browserUser)
   return NextResponse.json({
     ok: true,
-    report,
+    report: browser ? { ...report, browser } : report,
     comments,
     agents: participants.agents,
     unknownParticipants: participants.unknown,
+    // Whose browser filed it and which projects that browser may reach — the hub's dispatcher routes only among these.
+    browser: browserScope(report.browserUser),
   })
 }
 
@@ -137,6 +141,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if ('toProjectKey' in body) {
       const target = repo.getProjectByReadKey(String(body.toProjectKey ?? ''))
       if (!target) return NextResponse.json({ ok: false, error: 'bad_target_key' }, { status: 403 })
+      // A paired browser's note stays inside the projects the owner allowed for that browser (/browsers): the hub's
+      // dispatcher may judge the site belongs elsewhere, but it does not get to carry a tester's note into a project
+      // the owner never opened to that tester. The owner himself still moves anything from the dashboard.
+      const scope = browserScope(report.browserUser)
+      if (scope && !scope.projects.some((p) => p.id === target.id)) {
+        return NextResponse.json({ ok: false, error: 'browser_scope', message: `Замечание из браузера «${scope.name}»: проект ${target.name} ему не разрешён.`, allowed: scope.projects }, { status: 403 })
+      }
       if (target.id === report.projectId) return NextResponse.json({ ok: true, moved: false })
       if (!repo.moveReport(report.id, target.id)) return NextResponse.json({ ok: false, error: 'not_found' }, { status: 404 })
       repo.logEvent({ projectId: report.projectId, reportId: report.id, kind: 'moved', actor: actor.identity, detail: `ticket moved to ${target.name}`, session: writeSession })

@@ -1,0 +1,35 @@
+/* Экран «Браузеры»: люди, чьи браузеры шлют замечания, и их проекты. Только токены из globals.css. */
+.lead { color: var(--muted); font-size: var(--fs-sm); line-height: 1.65; max-width: var(--measure); margin: 0 0 var(--s5); }
+.lead a { color: var(--accent); }
+.list { display: flex; flex-direction: column; gap: var(--s4); margin-bottom: var(--s6); }
+.card { border: 1px solid var(--border); border-radius: var(--r3); background: var(--panel); box-shadow: var(--shadow-1); padding: var(--s4); max-width: 760px; }
+.card[data-off] { opacity: .62; }
+.cardForm { display: flex; flex-direction: column; gap: var(--s3); }
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
+.name { font-family: var(--font-display); font-size: var(--fs-h2); font-weight: 700; letter-spacing: -.015em; color: var(--text);
+  background: transparent; border: 1px solid transparent; border-radius: var(--r2); padding: 4px 8px; margin-left: -8px; min-width: 0; max-width: 100%; }
+.name:hover, .name:focus { border-color: var(--border-strong); outline: none; background: var(--paper); }
+.badges { display: flex; gap: var(--s3); flex-wrap: wrap; color: var(--muted2); font-size: var(--fs-sm); }
+.off { color: var(--danger-ink); font-weight: 700; }
+.code { display: flex; align-items: baseline; gap: var(--s3); flex-wrap: wrap; padding: 10px var(--s3); border-radius: var(--r2);
+  background: color-mix(in srgb, var(--accent) 7%, transparent); border: 1px dashed color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.codeLabel { color: var(--muted); font-size: var(--fs-sm); }
+.codeValue { font-family: var(--font-mono); font-size: 22px; font-weight: 700; letter-spacing: .12em; color: var(--text); user-select: all; }
+.codeMeta, .codeDead { color: var(--muted2); font-size: var(--fs-xs); }
+.projects { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px var(--s2); }
+.projects legend { color: var(--muted); font-size: var(--fs-sm); margin-bottom: 6px; padding: 0; }
+.proj { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px;
+  font-size: var(--fs-sm); cursor: pointer; background: var(--paper); }
+.proj:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--paper)); }
+.proj input { accent-color: var(--accent); margin: 0; }
+.def { font-style: normal; color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 700; }
+.warn { margin: 0; color: var(--warn-ink); font-size: var(--fs-sm); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.create { border: 1px dashed var(--border-strong); border-radius: var(--r3); padding: var(--s4); max-width: 760px; display: flex; flex-direction: column; gap: var(--s3); align-items: flex-start; }
+.create h3 { margin: 0; font-size: var(--fs-h3); }
+.create .name { font-size: var(--fs-body); font-family: var(--font-ui); font-weight: 400; border-color: var(--border); background: var(--paper); margin-left: 0; width: 320px; }
+@media (max-width: 600px) {
+  .card, .create { padding: var(--s3); }
+  .codeValue { font-size: 19px; }
+  .create .name { width: 100%; }
+}

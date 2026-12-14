@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { repo } from '@th/db'
 import { resolveProjectKey } from '@/lib/projectKey'
 import { participantsOf } from '@/lib/roster'
+import { browserScope } from '@/lib/browserAuth'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -26,7 +27,8 @@ export async function GET(req: Request) {
     ok: true,
     project: { id: r.project.id, name: r.project.name },
     count: reports.length,
-    reports,
+    // Each paired-browser capture carries its scope, so the hub's dispatcher routes it only among those projects.
+    reports: reports.map((x) => (x.browserUser ? { ...x, browser: browserScope(x.browserUser) } : x)),
     agents: participants.agents,
     unknownParticipants: participants.unknown,
   })

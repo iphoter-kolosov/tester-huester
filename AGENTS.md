@@ -34,6 +34,13 @@ Extracted from the QA/feedback system built inside eRENTAL.
    it. Hotkey layouts live in `lib/layout.ts` (default `gamer`, stored extension-wide); every key caption is
    derived from it — never hardcode a key letter in markup.
 
+5. **Paired browsers (0.3.0).** A person's browser (tester, worker) is paired on the dashboard `/browsers` with an
+   8-character code; the extension then sends `browserToken`, and the board files the note under that person and only
+   into the projects the owner ticked (first = default board). A move (`toProjectKey`) out of that set is refused
+   (`browser_scope`), and the hub's Хуестер routes only among them (`allowedBoards`, agent-hub `qa/huyester.ts`).
+   Public install guide for Windows Chrome/Brave: `/extension` (RU/EN/HU); permanent zip: `/extension/latest.zip`.
+   Guide screenshots: `apps/web/public/extension/guide/<lang>/`, retaken by a Playwright run with the unpacked zip.
+
 ## Repo facts (so you don't get surprised)
 
 - **Monorepo:** pnpm + Turborepo. `packages/core` (annotator, framework-agnostic), `packages/db`,

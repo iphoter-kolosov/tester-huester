@@ -1,7 +1,7 @@
-export { repo, ensureSchema, MAX_ATTACHMENTS, normalizeAttachments, UPDATE_FILTERS, SESSION_LIVE_MS, SILENT_AGENT_MS } from './db'
+export { repo, ensureSchema, MAX_ATTACHMENTS, normalizeAttachments, UPDATE_FILTERS, SESSION_LIVE_MS, SILENT_AGENT_MS, PAIR_CODE_TTL_MS, normalizePairCode } from './db'
 export { AUTONOMY_KEY, AUTONOMY_ON, AUTONOMY_ENV, resolveAutonomy, type AutonomyMode } from './autonomy'
 export type {
-  Project, Report, NewReport, ReportType, Severity, Attachment, UpdateFilter, AgentProfile,
+  Project, Report, NewReport, BrowserUser, ReportType, Severity, Attachment, UpdateFilter, AgentProfile,
   AgentSession, SessionGroup, AgentActivity, FlowDay, Orphan, SystemHealth,
 } from './db'
 export {

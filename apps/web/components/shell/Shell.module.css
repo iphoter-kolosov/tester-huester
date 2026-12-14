@@ -102,3 +102,9 @@
   .tail { margin-top: 0; margin-left: auto; flex-direction: row; }
   .note { display: none; }
 }
+
+/* Телефон: пунктов в рельсе шесть, в одну строку они не входят и растягивали страницу вбок — переносим. */
+@media (max-width: 900px) {
+  .group { flex-wrap: wrap; min-width: 0; }
+  .rail > * { min-width: 0; max-width: 100%; }
+}

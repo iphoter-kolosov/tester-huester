@@ -1,40 +1,70 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>tester-huester</title>
     <style>
-      body { width: 280px; margin: 0; padding: 14px; background: #0b0f1a; color: #e6edf7; font: 13px system-ui, sans-serif; }
+      body { width: 300px; margin: 0; padding: 14px; background: #0b0f1a; color: #e6edf7; font: 13px system-ui, sans-serif; }
       h1 { font-size: 15px; margin: 0 0 12px; }
       label { display: block; margin-bottom: 8px; color: #8ea0bd; font-size: 12px; }
-      input { width: 100%; margin-top: 3px; padding: 8px 10px; background: #131a2b; border: 1px solid #223049; border-radius: 8px; color: #e6edf7; font: inherit; outline: none; }
+      input { box-sizing: border-box; width: 100%; margin-top: 3px; padding: 8px 10px; background: #131a2b; border: 1px solid #223049; border-radius: 8px; color: #e6edf7; font: inherit; outline: none; }
       input:focus { border-color: #0a84ff; }
       .row { display: flex; gap: 8px; margin-top: 10px; }
-      button { flex: 1; height: 38px; border: 0; border-radius: 9px; font-weight: 700; cursor: pointer; }
+      button { flex: 1; height: 38px; border: 0; border-radius: 9px; font-weight: 700; cursor: pointer; font: inherit; font-weight: 700; }
       .save { background: #131a2b; color: #e6edf7; border: 1px solid #223049; }
       .cap { background: #0a84ff; color: #fff; }
       .hint { margin-top: 10px; color: #64748b; font-size: 11.5px; }
       .ok { color: #34d399; }
+      .err { color: #f87171; }
       .toggle { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: #e6edf7; font-size: 12px; cursor: pointer; }
       .toggle input { width: auto; margin: 0; accent-color: #0a84ff; }
       .toggle small { color: #64748b; }
+      .who { padding: 10px 12px; border-radius: 10px; background: #102a22; border: 1px solid #1f5c47; margin-bottom: 12px; }
+      .who b { color: #34d399; }
+      .who .projects { color: #a7f3d0; font-size: 12px; margin-top: 4px; }
+      .who button { height: 28px; margin-top: 8px; background: transparent; color: #8ea0bd; border: 1px solid #223049; font-size: 12px; }
+      .pair { padding: 12px; border-radius: 10px; background: #131a2b; border: 1px solid #2f4a7a; margin-bottom: 12px; }
+      .pair p { margin: 0 0 8px; color: #c7d2e5; font-size: 12.5px; line-height: 1.45; }
+      #code { font-family: ui-monospace, Consolas, monospace; font-size: 17px; letter-spacing: .12em; text-transform: uppercase; text-align: center; }
+      details { margin-top: 12px; color: #8ea0bd; font-size: 12px; }
+      summary { cursor: pointer; }
+      details[open] summary { margin-bottom: 8px; }
     </style>
   </head>
   <body>
     <h1>🐞 tester-huester <small id="ver" style="color:#64748b;font-size:11px;font-weight:600"></small></h1>
     <a id="upd" target="_blank" rel="noopener" style="display:none;margin:-4px 0 12px;padding:8px 10px;border-radius:9px;background:#fbbf24;color:#0b1220;font-weight:800;text-decoration:none"></a>
-    <label>Collector URL<input id="url" placeholder="http://localhost:4319" /></label>
-    <label>Ingest key<input id="key" placeholder="th_demo_key_0001" /></label>
-    <label class="toggle"><input type="checkbox" id="replay" /> Record replay <small>(last ~2 min, inputs masked)</small></label>
+
+    <div class="who" id="who" hidden>
+      <div>Браузер: <b id="whoName"></b> ✓</div>
+      <div class="projects" id="whoProjects"></div>
+      <button id="unpair" type="button">Отключить этот браузер</button>
+    </div>
+
+    <div class="pair" id="pairBox" hidden>
+      <p><b>Подключите браузер.</b> Введите код из 8 букв и цифр, который вам дали.</p>
+      <input id="code" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" spellcheck="false" />
+      <div class="row"><button class="cap" id="pair" type="button">Подключить</button></div>
+      <div class="hint" id="pairHint"></div>
+    </div>
+
     <div class="row">
-      <button class="save" id="save">Save</button>
-      <button class="cap" id="capture">📸 Capture</button>
+      <button class="cap" id="capture">📸 Снять замечание</button>
     </div>
     <div class="row">
-      <button class="save" id="editor" title="Отдельное окно: вложения, вставка из буфера, перезагрузка сайта ничего не ломает">⇗ Открыть редактор в окне</button>
+      <button class="save" id="editor" title="Отдельное окно: вложения, вставка из буфера, перезагрузка страницы ничего не ломает">⇗ Редактор в окне</button>
     </div>
-    <div class="hint" id="hint"><b>Ctrl+Shift+Y</b> — снять на странице · <b>Ctrl+Shift+U</b> — редактор в окне.</div>
+    <div class="hint"><b>Ctrl+Shift+Y</b> — снять на странице · <b>Ctrl+Shift+U</b> — редактор в окне.</div>
+
+    <details id="adv">
+      <summary>Настройки доски</summary>
+      <label>Адрес доски<input id="url" placeholder="https://qa.ihor.work" /></label>
+      <label>Ключ проекта (для владельца)<input id="key" placeholder="th_…" /></label>
+      <label class="toggle"><input type="checkbox" id="replay" /> Запись реплея <small>(последние ~2 мин, ввод скрыт)</small></label>
+      <div class="row"><button class="save" id="save">Сохранить</button></div>
+      <div class="hint" id="hint"></div>
+    </details>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

@@ -9,7 +9,8 @@ OUT=$ROOT/apps/web/public/extension
 VER=$(node -p "require('$EXT/package.json').version")
 [ "$#" -gt 0 ] || { echo "нужны строки «что нового» аргументами" >&2; exit 1; }
 
-(cd "$EXT" && npm run zip >/dev/null)
+# The public build points at the live board: a tester on Windows unpacks it and only types a pairing code, never a URL.
+(cd "$EXT" && VITE_TH_COLLECTOR="${TH_COLLECTOR:-https://qa.ihor.work}" npm run zip >/dev/null)
 ZIP="$EXT/.output/thextension-$VER-chrome.zip"
 [ -s "$ZIP" ] || { echo "архив не собран: $ZIP" >&2; exit 1; }
 

@@ -205,6 +205,34 @@ function db(): DatabaseSync {
   // provenance so nothing is lost when the fallback creator stops being 'extension'. Nullable: legacy rows and
   // agent-filed tickets read back null.
   if (!columnExists(c, 'reports', 'via')) c.exec('ALTER TABLE reports ADD COLUMN via text')
+  // Which paired browser filed the capture (browser_users.id). Null for the owner's own unpaired extension and for
+  // agents. Kept on the report rather than derived from `reporter` text, because the routing rule (which projects
+  // this browser's notes may reach) is looked up from it long after the capture.
+  if (!columnExists(c, 'reports', 'browser_user')) c.exec('ALTER TABLE reports ADD COLUMN browser_user text')
+  c.exec(`
+    -- A person's browser the owner lets file notes (a tester, a contractor, the owner's own second machine), and the
+    -- projects those notes may land in. The owner decides the projects; the browser never chooses.
+    CREATE TABLE IF NOT EXISTS browser_users (
+      id text PRIMARY KEY,
+      name text NOT NULL,
+      projects text NOT NULL DEFAULT '[]',     -- allowed project ids, JSON, in the owner's order: the first is the default
+      pair_code text,                          -- one-time-ish code typed into the extension; null once revoked
+      pair_expires integer,
+      active integer NOT NULL DEFAULT 1,
+      created_at integer NOT NULL,
+      last_seen integer
+    );
+    -- Each paired browser holds its own token (Chrome and Brave of one person = two rows), stored hashed: a leaked DB
+    -- must not let anyone post as that person.
+    CREATE TABLE IF NOT EXISTS browser_tokens (
+      token_hash text PRIMARY KEY,
+      user_id text NOT NULL,
+      agent text,                              -- user agent at pairing, so the owner can tell Chrome from Brave
+      created_at integer NOT NULL,
+      last_seen integer
+    );
+    CREATE INDEX IF NOT EXISTS browser_tokens_user_idx ON browser_tokens (user_id);
+  `)
   // Which SESSION wrote this journal entry. Nullable on purpose: the HTTP path and every caller written before
   // sessions existed have none, and a missing session must read back cleanly as null — never as a guessed one. A
   // present value is what lets the dashboard say WHICH of an agent's forked processes made a given change.
@@ -347,6 +375,7 @@ export type Report = {
   // The channel the ticket came in through (e.g. 'extension'), separate from `creator` (who filed it). Null on
   // legacy rows and on tickets an agent filed directly.
   via: string | null
+  browserUser: string | null
 }
 
 // Accept only well-formed entries and cap the list. Used on both the write and the read path: a row written by
@@ -416,6 +445,7 @@ const toReport = (r: any): Report => ({
   archived: !!r.archived,
   creator: r.creator ?? null, assignee: r.assignee ?? null, takenBy: r.taken_by ?? null, takenAt: r.taken_at ?? null,
   via: r.via ?? null,
+  browserUser: r.browser_user ?? null,
 })
 
 function parseJson(s: unknown): unknown | null {
@@ -441,6 +471,7 @@ export type NewReport = {
   // The channel this ticket arrived through (e.g. 'extension'). Provenance only — it never affects who may act on
   // the ticket. Omitted for agent-filed tickets.
   via?: string | null
+  browserUser?: string | null
 }
 
 // ── sessions: one running process of an agent handle ──────────────────────────────────────────────────────
@@ -495,6 +526,29 @@ export type SystemHealth = {
 // not where it came from. Gated by kind='status' at every call site, so a comment ending in the same word cannot
 // be miscounted.
 const movedIntoLike = (status: string): string => `%${status}`
+
+export type BrowserUser = {
+  id: string; name: string; projects: string[]; pairCode: string | null; pairExpires: number | null
+  active: boolean; createdAt: number; lastSeen: number | null; browsers: number; reports: number
+}
+const toBrowserUser = (r: any, browsers: number, reports: number): BrowserUser => ({
+  id: r.id, name: r.name, projects: parseBoards(r.projects), pairCode: r.pair_code ?? null, pairExpires: r.pair_expires ?? null,
+  active: !!r.active, createdAt: r.created_at, lastSeen: r.last_seen ?? null, browsers, reports,
+})
+// A code is typed by a person from a screen: no 0/O/1/I/L, eight characters shown as XXXX-XXXX.
+const PAIR_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+// A week: long enough to send the code to a tester and have them install at their pace, short enough that a code
+// pasted into an old chat stops working on its own.
+export const PAIR_CODE_TTL_MS = 7 * DAY_MS
+function newPairCode(): string {
+  const b = crypto.randomBytes(8)
+  return Array.from(b, (x) => PAIR_ALPHABET[x % PAIR_ALPHABET.length]).join('')
+}
+export function normalizePairCode(v: string): string | null {
+  const s = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  return s.length === 8 ? s : null
+}
+const hashToken = (t: string): string => crypto.createHash('sha256').update(t).digest('hex')
 
 export const repo = {
   getProjectByKey(key: string): Project | null {
@@ -557,13 +611,77 @@ export const repo = {
     if (!changed) throw new Error(`regenerateReadKey: no project ${projectId}`)
     return key
   },
+  // ── Browser users: whose browser may file notes, and into which projects ────────────────────────────────────
+  listBrowserUsers(): BrowserUser[] {
+    const users = db().prepare('SELECT * FROM browser_users ORDER BY created_at ASC').all() as any[]
+    const counts = new Map((db().prepare('SELECT user_id, COUNT(*) AS n, MAX(last_seen) AS seen FROM browser_tokens GROUP BY user_id').all() as any[]).map((r) => [r.user_id, r]))
+    const reports = new Map((db().prepare('SELECT browser_user, COUNT(*) AS n FROM reports WHERE browser_user IS NOT NULL GROUP BY browser_user').all() as any[]).map((r) => [r.browser_user, r.n as number]))
+    return users.map((u) => toBrowserUser(u, counts.get(u.id)?.n ?? 0, reports.get(u.id) ?? 0))
+  },
+  getBrowserUser(id: string): BrowserUser | null {
+    const u = db().prepare('SELECT * FROM browser_users WHERE id = ?').get(id) as any
+    if (!u) return null
+    const n = (db().prepare('SELECT COUNT(*) AS n FROM browser_tokens WHERE user_id = ?').get(id) as any).n as number
+    const r = (db().prepare('SELECT COUNT(*) AS n FROM reports WHERE browser_user = ?').get(id) as any).n as number
+    return toBrowserUser(u, n, r)
+  },
+  createBrowserUser(name: string, projects: string[]): BrowserUser {
+    const id = crypto.randomUUID()
+    const now = Date.now()
+    db().prepare('INSERT INTO browser_users (id, name, projects, pair_code, pair_expires, active, created_at) VALUES (?,?,?,?,?,1,?)')
+      .run(id, name.trim().slice(0, 80) || 'Браузер', JSON.stringify(this.knownProjects(projects)), newPairCode(), now + PAIR_CODE_TTL_MS, now)
+    return this.getBrowserUser(id)!
+  },
+  updateBrowserUser(id: string, x: { name?: string; projects?: string[]; active?: boolean; newCode?: boolean; revokeBrowsers?: boolean }): BrowserUser | null {
+    if (!this.getBrowserUser(id)) return null
+    if (typeof x.name === 'string' && x.name.trim()) db().prepare('UPDATE browser_users SET name = ? WHERE id = ?').run(x.name.trim().slice(0, 80), id)
+    if (Array.isArray(x.projects)) db().prepare('UPDATE browser_users SET projects = ? WHERE id = ?').run(JSON.stringify(this.knownProjects(x.projects)), id)
+    if (typeof x.active === 'boolean') db().prepare('UPDATE browser_users SET active = ? WHERE id = ?').run(x.active ? 1 : 0, id)
+    if (x.newCode) db().prepare('UPDATE browser_users SET pair_code = ?, pair_expires = ? WHERE id = ?').run(newPairCode(), Date.now() + PAIR_CODE_TTL_MS, id)
+    if (x.revokeBrowsers) db().prepare('DELETE FROM browser_tokens WHERE user_id = ?').run(id)
+    return this.getBrowserUser(id)
+  },
+  deleteBrowserUser(id: string): boolean {
+    db().prepare('DELETE FROM browser_tokens WHERE user_id = ?').run(id)
+    return db().prepare('DELETE FROM browser_users WHERE id = ?').run(id).changes > 0
+  },
+  /** Only ids of boards that exist, de-duplicated, order kept — a stale id would silently become "nowhere". */
+  knownProjects(ids: string[]): string[] {
+    const known = new Set(this.listProjects().map((p) => p.id))
+    return [...new Set(ids.filter((i) => typeof i === 'string' && known.has(i)))]
+  },
+  /** Trade a pairing code for a browser token. The code stays valid until it expires or the owner reissues it, so
+   *  one person can pair Chrome AND Brave with the same code; each browser gets its own token. */
+  pairBrowser(code: string, agent: string | null): { token: string; user: BrowserUser } | null {
+    const norm = normalizePairCode(code)
+    if (!norm) return null
+    const u = db().prepare('SELECT * FROM browser_users WHERE pair_code = ? AND active = 1').get(norm) as any
+    if (!u || (u.pair_expires && u.pair_expires < Date.now())) return null
+    const token = 'thb_' + crypto.randomBytes(24).toString('hex')
+    db().prepare('INSERT INTO browser_tokens (token_hash, user_id, agent, created_at) VALUES (?,?,?,?)')
+      .run(hashToken(token), u.id, agent ? agent.slice(0, 300) : null, Date.now())
+    return { token, user: this.getBrowserUser(u.id)! }
+  },
+  /** Who holds this browser token — null for unknown, revoked, or a user the owner switched off. Touches last_seen. */
+  browserUserByToken(token: string): BrowserUser | null {
+    if (!token || !token.startsWith('thb_')) return null
+    const h = hashToken(token)
+    const t = db().prepare('SELECT user_id FROM browser_tokens WHERE token_hash = ?').get(h) as any
+    if (!t) return null
+    const u = this.getBrowserUser(t.user_id)
+    if (!u || !u.active) return null
+    const now = Date.now()
+    db().prepare('UPDATE browser_tokens SET last_seen = ? WHERE token_hash = ?').run(now, h)
+    db().prepare('UPDATE browser_users SET last_seen = ? WHERE id = ?').run(now, u.id)
+    return u
+  },
   createReport(x: NewReport): Report {
     const id = crypto.randomUUID()
     const attachments = normalizeAttachments(x.attachments)
     db().prepare(
-      `INSERT INTO reports (id, project_id, note, screenshot_url, page_url, viewport, user_agent, reporter, status, created_at, context, replay_url, video_url, video_seconds, video_trim, video_frames, attachments, type, severity, creator, assignee, via)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    ).run(id, x.projectId, x.note, x.screenshotUrl ?? null, x.pageUrl ?? null, x.viewport ?? null, x.userAgent ?? null, x.reporter ?? null, STATUS_NEW, Date.now(), x.context != null ? JSON.stringify(x.context) : null, x.replayUrl ?? null, x.videoUrl ?? null, x.videoSeconds ?? null, x.videoTrim ? JSON.stringify(x.videoTrim) : null, x.videoFrames?.length ? JSON.stringify(x.videoFrames) : null, attachments.length ? JSON.stringify(attachments) : null, x.type ?? 'bug', x.severity ?? null, x.creator ?? null, x.assignee ?? null, x.via ?? null)
+      `INSERT INTO reports (id, project_id, note, screenshot_url, page_url, viewport, user_agent, reporter, status, created_at, context, replay_url, video_url, video_seconds, video_trim, video_frames, attachments, type, severity, creator, assignee, via, browser_user)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).run(id, x.projectId, x.note, x.screenshotUrl ?? null, x.pageUrl ?? null, x.viewport ?? null, x.userAgent ?? null, x.reporter ?? null, STATUS_NEW, Date.now(), x.context != null ? JSON.stringify(x.context) : null, x.replayUrl ?? null, x.videoUrl ?? null, x.videoSeconds ?? null, x.videoTrim ? JSON.stringify(x.videoTrim) : null, x.videoFrames?.length ? JSON.stringify(x.videoFrames) : null, attachments.length ? JSON.stringify(attachments) : null, x.type ?? 'bug', x.severity ?? null, x.creator ?? null, x.assignee ?? null, x.via ?? null, x.browserUser ?? null)
     return this.getReport(id)!
   },
   // Backwards compatible: the old call site passed only `status`. New filters (projectId, type) are additive

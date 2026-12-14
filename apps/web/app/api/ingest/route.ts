@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { repo, checkAssignee, checkHandover, resolveSpeaker, MAX_ATTACHMENTS, IDENTITY_EXTENSION, IDENTITY_OWNER, type Attachment, type ReportType, type Severity } from '@th/db'
 import { storage } from '@/lib/storage'
 import { declaredAgent, AGENT_HEADER } from '@/lib/agentHeader'
+import { BROWSER_HEADER } from '@/lib/browserAuth'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -19,7 +20,7 @@ const asSeverity = (v: unknown): Severity => (typeof v === 'string' && (SEVERITI
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': `content-type, x-ingest-key, ${AGENT_HEADER}`,
+  'Access-Control-Allow-Headers': `content-type, x-ingest-key, ${AGENT_HEADER}, ${BROWSER_HEADER}`,
 }
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : null)
 
@@ -100,16 +101,33 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: 'bad_json' }, { status: 400, headers: CORS })
   }
 
-  const key = String(body.ingestKey || req.headers.get('x-ingest-key') || '')
-  if (!key) return NextResponse.json({ ok: false, error: 'no_key' }, { status: 401, headers: CORS })
-  const proj = repo.getProjectByKey(key)
-  if (!proj) return NextResponse.json({ ok: false, error: 'bad_key' }, { status: 401, headers: CORS })
-  // Optional routing override: the overlay's project picker sends `projectId`. A valid ingest key may deposit
-  // into any of the account's projects (single-tenant); an unknown id falls back to the key's own project.
-  let targetProjectId = proj.id
-  if (typeof body.projectId === 'string' && body.projectId) {
-    const target = repo.getProjectById(body.projectId)
-    if (target) targetProjectId = target.id
+  // A PAIRED browser (a tester the owner let in, see /browsers) authenticates with its own token and may only reach
+  // the projects the owner ticked for it — whatever project the payload asks for. A token that no longer works is
+  // refused outright rather than falling back to the ingest key: the owner switched that browser off on purpose.
+  const browserToken = String(body.browserToken || req.headers.get(BROWSER_HEADER) || '')
+  const browser = browserToken ? repo.browserUserByToken(browserToken) : null
+  if (browserToken && !browser) {
+    return NextResponse.json({ ok: false, error: 'browser_revoked', message: 'Этот браузер отключён на доске. Попросите новый код подключения.' }, { status: 401, headers: CORS })
+  }
+  let targetProjectId: string
+  if (browser) {
+    if (!browser.projects.length) {
+      return NextResponse.json({ ok: false, error: 'no_projects', message: 'Для этого браузера не выбран ни один проект.' }, { status: 403, headers: CORS })
+    }
+    const asked = typeof body.projectId === 'string' ? body.projectId : ''
+    targetProjectId = browser.projects.includes(asked) ? asked : browser.projects[0]!
+  } else {
+    const key = String(body.ingestKey || req.headers.get('x-ingest-key') || '')
+    if (!key) return NextResponse.json({ ok: false, error: 'no_key' }, { status: 401, headers: CORS })
+    const proj = repo.getProjectByKey(key)
+    if (!proj) return NextResponse.json({ ok: false, error: 'bad_key' }, { status: 401, headers: CORS })
+    // Optional routing override: the overlay's project picker sends `projectId`. A valid ingest key may deposit
+    // into any of the account's projects (single-tenant); an unknown id falls back to the key's own project.
+    targetProjectId = proj.id
+    if (typeof body.projectId === 'string' && body.projectId) {
+      const target = repo.getProjectById(body.projectId)
+      if (target) targetProjectId = target.id
+    }
   }
 
   // WHO filed this, as a structured identity, and who it is FOR. An agent filing a ticket for another agent
@@ -252,7 +270,9 @@ export async function POST(req: Request) {
     pageUrl: clip(body.pageUrl, 2000),
     viewport: clip(body.viewport, 40),
     userAgent: clip(body.userAgent, 500),
-    reporter: clip(body.reporter, 200),
+    // A paired browser is named by the board, not by the payload: the name is what the owner typed in /browsers.
+    reporter: browser ? browser.name : clip(body.reporter, 200),
+    browserUser: browser?.id ?? null,
     context,
     replayUrl,
     videoUrl,

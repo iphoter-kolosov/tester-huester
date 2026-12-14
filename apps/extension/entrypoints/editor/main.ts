@@ -875,6 +875,7 @@ async function send(): Promise<void> {
   const [envW, envH] = (env?.viewport ?? '').split('x').map(Number)
   const payload = buildReport({
     ingestKey: cfg.ingestKey,
+    browserToken: cfg.browserToken,
     note: note.value,
     type,
     severity,
