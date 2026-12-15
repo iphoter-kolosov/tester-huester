@@ -28,11 +28,11 @@ Extracted from the QA/feedback system built inside eRENTAL.
    and — since 0.2.0 — **the page element under every mark** (`context.marks`, `core/capture/marks.ts`),
    with no extra "pick element" click. Keep extending this axis.
 3. **The overlay lives on someone else's page.** Keys typed into it must never reach the host site
-   (`lib/keys.ts`, `isolateKeys`) — a map site once swallowed every Space of a report.
-4. **The tester does not classify.** Since 0.2.2 the overlay and editor have no type/severity/project/assignee
-   pickers: every report goes as a `med` bug to the ingest key's board, unaddressed, and the hub's Хуестер routes
-   it. Hotkey layouts live in `lib/layout.ts` (default `gamer`, stored extension-wide); every key caption is
-   derived from it — never hardcode a key letter in markup.
+   (`packages/core/src/feedback/keys.ts`, `isolateKeys`) — a map site once swallowed every Space of a report.
+4. **One feedback editor.** The overlay, extension editor window and Embed mount `@th/core/feedback`.
+   Keep the UI, key isolation, layout bindings, clips, attachments and draft logic in `packages/core/src/feedback`.
+   Default to a medium bug. Reporters may choose the type. Project, severity and assignee stay automatic.
+   Derive key captions from `feedback/layout.ts`. The default layout is `gamer`. See `docs/parity.md`.
 
 5. **Paired browsers (0.3.0).** A person's browser (tester, worker) is paired on the dashboard `/browsers` with an
    single-use 8-character code valid for 24 hours. The extension then sends `browserToken`, and the board files the note under that person and only
@@ -47,6 +47,8 @@ Extracted from the QA/feedback system built inside eRENTAL.
    signed scope for subsequent hub moves and reports `trust` and `via: 'embed'` to REST and MCP.
    The web dev/build scripts generate `public/embed.js` and the optional `public/embed-early.js` from
    `packages/embed/src/widget`. Before a pass, only errors and warnings may be buffered in page memory.
+   Embed scopes drafts by site and subject in IndexedDB. Stills and explicit video share the same DOM
+   masking. Each raw media upload and the final ingest consume separate passes. Keep rrweb extension-only.
 
 7. **Owner proof (0.3.1).** `creator: owner` on ingest requires a hashed owner credential issued after login
    (`/extension/owner`) or a valid hub delegation. Ordinary keys give `guest:<project>` or the declared agent,

@@ -38,9 +38,17 @@ export async function POST(req: Request) {
   const projectId = typeof asked === 'string' && projects.includes(asked) ? asked : projects[0]
   if (!projectId || !repo.getProjectById(projectId)) return fail(403, 'no_projects')
 
-  // Only still captures are part of Embed. In particular a site cannot feed a compressed replay to gunzip.
-  const { note, screenshot, attachments, pageUrl, viewport, userAgent, context } = body
-  return ingestCore({ note, screenshot, attachments, pageUrl, viewport, userAgent, context }, {
+  // The pass covers this one request, including inline images. Never accept arbitrary URLs,
+  // identity fields, or compressed rrweb data from the host page.
+  const { note, type, screenshot, attachments, pageUrl, viewport, userAgent, context,
+    videoUrl, videoSeconds, videoFrames, videoTrim } = body
+  // The raw upload endpoint mints UUIDs. No external URL, path segment or query string may pass.
+  if (body.video != null || (videoUrl != null && (typeof videoUrl !== 'string' ||
+      !/^\/api\/asset\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.(webm|mp4)$/.test(videoUrl)))) {
+    return fail(400, 'bad_video')
+  }
+  const media = videoUrl ? { videoUrl, videoSeconds, videoFrames, videoTrim } : {}
+  return ingestCore({ note, type, screenshot, attachments, pageUrl, viewport, userAgent, context, ...media }, {
     projectId,
     creator: `site:${site.id}/${claims.sub}`,
     reporter: claims.name ?? null,

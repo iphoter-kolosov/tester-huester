@@ -18,6 +18,8 @@ const KEYS_OF_INTEREST = new Set(['Enter', 'Escape', 'Tab'])
 export function toStep(ev: ActionEventLike, url: string, now: () => number = Date.now): ActionStep | null {
   const el = ev.target as Element | null
   if (!el || typeof (el as Element).tagName !== 'string') return null
+  // During a retake or repro, the next snapshot includes clicks made after the editor first opened.
+  if (el.closest?.('[data-huester-private], .th-replay-block')) return null
   const base = { selector: bestSelector(el), url, ts: now() }
   switch (ev.type) {
     case 'click':

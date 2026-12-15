@@ -26,13 +26,12 @@ export function matchesHotkey(event: KeyboardEvent, spec: string): boolean {
     && event.altKey === keys.includes('alt') && event.metaKey === keys.includes('meta')
 }
 
-export async function sendReport(request: typeof fetch, endpoint: string, report: object, takePass: () => Promise<string>) {
-  const body = JSON.stringify(report)
+async function authorizedPost(request: typeof fetch, endpoint: string, body: string | Blob, takePass: () => Promise<string>) {
   async function post() {
     const token = await takePass()
     return request(endpoint, {
       method: 'POST', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(45_000),
-      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      headers: { authorization: 'Bearer ' + token, 'content-type': typeof body === 'string' ? 'application/json' : body.type },
       body,
     })
   }
@@ -49,6 +48,21 @@ export async function sendReport(request: typeof fetch, endpoint: string, report
   } catch {
     throw new Error(text.slice(0, 250) || 'HTTP ' + res.status)
   }
-  if (!res.ok || !data?.ok || !data.id) throw new Error(data?.message || data?.error || 'HTTP ' + res.status)
+  if (!res.ok || !data?.ok) throw new Error(data?.message || data?.error || 'HTTP ' + res.status)
+  return data
+}
+
+export async function uploadMedia(request: typeof fetch, endpoint: string, blob: Blob, takePass: () => Promise<string>) {
+  const kind = blob.type.startsWith('video/') ? 'video' : 'image'
+  const data = await authorizedPost(request, new URL('/api/upload/' + kind, endpoint).href, blob, takePass)
+  if (typeof data.url !== 'string' || !data.url.startsWith('/api/asset/')) throw new Error('upload_failed')
+  return data.url as string
+}
+
+export async function sendReport(request: typeof fetch, endpoint: string, report: object, takePass: () => Promise<string>) {
+  const body = JSON.stringify(report)
+  if (new Blob([body]).size > 12 * 1024 * 1024) throw new Error('too_large')
+  const data = await authorizedPost(request, endpoint, body, takePass)
+  if (!data.id) throw new Error('missing_id')
   return String(data.shortId || data.id)
 }

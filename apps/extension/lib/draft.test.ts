@@ -208,4 +208,23 @@ const rec = (origin: string, updatedAt: number, extra: Record<string, unknown> =
   assert.equal(hasContent(rec(A, Date.now(), { assignee: 'huester' }) as never), false)
 }
 
+// The common editor flushes the image immediately. An Esc or successful submit can follow before
+// that write finishes. The later decision must win, including the clip selection and its trim.
+{
+  resetStore()
+  const image = saveDraft(A, { shot: { dataUrl: 'data:image/png;base64,AAA' } })
+  const saving = flushDrafts()
+  const collapse = saveDraft(A, { open: false, type: 'fix', attach: true, trim: { from: 1, to: 4 } })
+  await Promise.all([image, saving, collapse, flushDrafts()])
+  const draft = await loadDraft(A)
+  assert.ok(draft?.shot)
+  assert.equal(draft.type, 'fix')
+  assert.equal(draft.open, false)
+  assert.deepEqual(draft.trim, { from: 1, to: 4 })
+  assert.ok(hasContent(draft))
+  const edit = saveDraft(A, { note: 'последняя правка' })
+  await Promise.all([edit, flushDrafts(), clearDraft(A)])
+  assert.equal(await loadDraft(A), null)
+}
+
 console.log('extension: draft store tests passed ✓')

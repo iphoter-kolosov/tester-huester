@@ -215,11 +215,9 @@ export default defineBackground(() => {
   // Two writers on one draft key is precisely the data loss this stage removes, so this is awaited before the
   // window is allowed to read it.
   async function handOverFromOverlay(tabId: number): Promise<void> {
-    try {
-      await chrome.tabs.sendMessage(tabId, { type: 'TH_ED_TAKEOVER' }, { frameId: 0 })
-    } catch {
-      // No content script (a restricted page, or a tab older than the extension) — nothing to hand over.
-    }
+    const handoff = await chrome.tabs.sendMessage(tabId, { type: 'TH_ED_TAKEOVER' }, { frameId: 0 })
+      .catch(() => null) // Restricted tabs need not have a content script.
+    if (handoff?.ok === false) throw new Error(handoff.error)
   }
 
   async function openEditor(tabId?: number, fresh = true): Promise<void> {

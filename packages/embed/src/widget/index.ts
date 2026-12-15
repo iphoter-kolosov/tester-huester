@@ -2,7 +2,9 @@ import { startCapture } from './capture'
 import { createEditor } from './editor'
 import { bufferErrors } from './errors'
 import { labels } from './labels'
-import { matchesHotkey, readPass, sendReport } from './passClient'
+import type { FeedbackReport } from '@th/core/feedback'
+import { matchesHotkey, readPass } from './passClient'
+import { sendFeedback } from './report'
 
 function boot(script: HTMLScriptElement) {
   const { site, passUrl = '/api/huester-pass', hotkey = 'ctrl+shift+y', button = 'off', lang } = script.dataset
@@ -21,13 +23,11 @@ function boot(script: HTMLScriptElement) {
 
   function onKey(e: KeyboardEvent) {
     if (!matchesHotkey(e, hotkey)) return
-    if (!pass || pass.expires <= Date.now()) {
-      void refresh()
-      return
-    }
     e.stopImmediatePropagation()
     e.preventDefault()
-    editor?.open()
+    if (!pass || pass.expires <= Date.now()) {
+      void refresh().then(() => { if (pass) void editor?.open() })
+    } else void editor?.open()
   }
 
   function update(next: ReturnType<typeof readPass>) {
@@ -52,7 +52,7 @@ function boot(script: HTMLScriptElement) {
     }
     capture ??= startCapture(early?.())
     early = undefined
-    editor ??= createEditor({ t, button: button === 'on', snapshot: () => capture!.snapshot(), send })
+    editor ??= createEditor({ t, scope: JSON.stringify([site, next.sub]), button: button === 'on', snapshot: () => capture!.snapshot(), send })
     editor.setEnabled(true)
     window.addEventListener('keydown', onKey, true)
     const remaining = next.expires - Date.now()
@@ -76,9 +76,9 @@ function boot(script: HTMLScriptElement) {
     return pending
   }
 
-  async function send(body: object) {
+  async function send(report: FeedbackReport) {
     const author = subject
-    const id = await sendReport(request, endpoint, body, async () => {
+    const id = await sendFeedback(request, endpoint, report, async () => {
       if (!pass || pass.expires <= Date.now() || pending) await refresh()
       if (!pass || author !== subject) throw new Error(t.access)
       const token = pass.token

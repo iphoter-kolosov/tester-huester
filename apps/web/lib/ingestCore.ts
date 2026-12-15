@@ -130,6 +130,10 @@ export async function ingestCore(body: Record<string, unknown>, source: Source, 
   // Extra annotated images, each with its own caption. Additional to `screenshot`, never a replacement for it —
   // the quick overlay path still sends only `screenshot` and must behave exactly as before.
   const attachments = await storeAttachments(body.attachments)
+  // A partial success would clear a widget draft while silently losing an annotated frame.
+  if (source.via === 'embed' && Array.isArray(body.attachments) && attachments.length !== body.attachments.length) {
+    return NextResponse.json({ ok: false, error: 'attachment_failed' }, { status: 400, headers })
+  }
 
   const note = clip(body.note, 5000) || ''
   if (!note && !screenshotUrl && !attachments.length) {

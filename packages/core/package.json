@@ -10,7 +10,9 @@
     ".": "./src/index.ts",
     "./repro": "./src/capture/bundle.ts",
     "./replay-health": "./src/capture/replay-health.ts",
-    "./annotator": "./src/annotator.ts"
+    "./annotator": "./src/annotator.ts",
+    "./feedback": "./src/feedback/index.ts",
+    "./feedback/*": "./src/feedback/*.ts"
   },
   "scripts": {
     "test": "tsx src/annotator.test.ts && tsx src/capture/capture.test.ts && tsx src/capture/marks.test.ts"
