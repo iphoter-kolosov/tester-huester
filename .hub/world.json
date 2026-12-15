@@ -4,5 +4,8 @@
     "links": [{ "label": "Браузеры и их проекты", "href": "https://qa.ihor.work/browsers" }] },
   { "id": "extension-download", "kind": "site", "group": "Сайты", "title": "Расширение: скачивание и инструкция",
     "check": { "url": "https://qa.ihor.work/extension/latest.zip", "expect": 200 },
-    "links": [{ "label": "Инструкция", "href": "https://qa.ihor.work/extension" }, { "label": "Архив", "href": "https://qa.ihor.work/extension/latest.zip" }] }
+    "links": [{ "label": "Инструкция", "href": "https://qa.ihor.work/extension" }, { "label": "Архив", "href": "https://qa.ihor.work/extension/latest.zip" }] },
+  { "id": "embed-widget", "kind": "site", "group": "Доска", "title": "Встраиваемый Хуестер (embed.js) и сайты",
+    "check": { "url": "https://qa.ihor.work/embed.js", "expect": 200 },
+    "links": [{ "label": "Сайты", "href": "https://qa.ihor.work/sites" }, { "label": "Пропуск владельца для расширения", "href": "https://qa.ihor.work/extension/owner" }] }
 ] }
