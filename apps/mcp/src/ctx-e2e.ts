@@ -23,14 +23,14 @@ const actions: ActionStep[] = [
 const bundle: ReproBundle = assembleBundle({ env, console: cons, network: net, actions })
 
 // ---- A. SQLite round-trip (repo layer) ----
-const proj = repo.ensureProject('Demo', 'th_demo_key_0001')
+const proj = repo.listProjects().find((p) => p.name === 'Demo') ?? repo.createProject('Demo')
 const row = repo.createReport({ projectId: proj.id, note: 'ctx-e2e direct', context: bundle })
 const back = repo.getReport(row.id)!
 assert.ok(back.context, 'context stored')
 const rb = back.context as ReproBundle
 assert.deepEqual(rb.actions, bundle.actions, 'actions round-trip through SQLite JSON')
 assert.equal(rb.console.length, 2)
-assert.equal(rb.network[1].status, 500)
+assert.equal(rb.network[1]?.status, 500)
 assert.equal(rb.env.timezone, 'Europe/Budapest')
 assert.deepEqual(reproSteps(rb).slice(0, 1), ['1. Click button "Buy now"'])
 console.log(`A ✓ SQLite round-trip OK (direct report id=${row.id})`)
@@ -42,7 +42,7 @@ try {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      ingestKey: 'th_demo_key_0001',
+      ingestKey: proj.ingestKey,
       note: 'ctx-e2e via HTTP',
       pageUrl: env.url,
       viewport: env.viewport,

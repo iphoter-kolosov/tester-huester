@@ -1,3 +1,5 @@
+import { ownerLogin, ownerProof } from '@/lib/ownerProof'
+import { projectReadKey } from '@/lib/projectKey'
 import { NextResponse } from 'next/server'
 import {
   repo,
@@ -22,17 +24,22 @@ export const dynamic = 'force-dynamic'
 // Auth mirrors the rest of the API: `?projectKey=<read_key>` for agents, the dashboard cookie for the owner. The
 // roster itself is NOT scoped to one project — a handle is one agent everywhere, and an agent that could only see
 // its own board could not learn who else exists to hand work to. `boards` on each row says where each one works.
-async function authorize(req: Request): Promise<{ owner: boolean; projectId: string | null } | { error: NextResponse }> {
-  const key = new URL(req.url).searchParams.get('projectKey') || ''
+async function authorize(req: Request, write?: Record<string, unknown>): Promise<{ owner: boolean; projectId: string | null } | { error: NextResponse }> {
+  const key = projectReadKey(req)
+  if (write && (key || !ownerLogin(req))) {
+    const proof = ownerProof(req, write)
+    if ('error' in proof) return { error: NextResponse.json({ ok: false, error: proof.error }, { status: proof.status }) }
+    if (!key) return { error: NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 }) }
+  }
   if (key) {
     const project = repo.getProjectByReadKey(key)
     if (!project) return { error: NextResponse.json({ ok: false, error: 'bad_project_key' }, { status: 403 }) }
     return { owner: false, projectId: project.id }
   }
-  if (!(await isAuthed())) {
+  if (!write && !(await isAuthed())) {
     return {
       error: NextResponse.json(
-        { ok: false, error: 'unauthorized', message: 'Pass ?projectKey=<read_key> as an agent, or sign in to the dashboard as the owner.' },
+        { ok: false, error: 'unauthorized', message: 'Pass x-project-key as an agent, or sign in to the dashboard as the owner.' },
         { status: 401 },
       ),
     }
@@ -101,7 +108,9 @@ function readDescription(body: Record<string, unknown>): { desc: Description } |
 
 async function readBody(req: Request): Promise<{ body: Record<string, unknown> } | { error: NextResponse }> {
   try {
-    return { body: (await req.json()) as Record<string, unknown> }
+    const body = await req.json()
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new TypeError('bad_json')
+    return { body }
   } catch {
     return { error: NextResponse.json({ ok: false, error: 'bad_json' }, { status: 400 }) }
   }
@@ -119,14 +128,15 @@ async function readBody(req: Request): Promise<{ body: Record<string, unknown> }
  * The owner posting here describes his OWN roster row, like anyone else.
  */
 export async function POST(req: Request) {
-  const auth = await authorize(req)
-  if ('error' in auth) return auth.error
   const read = await readBody(req)
   if ('error' in read) return read.error
   const body = read.body
 
+  const auth = await authorize(req, body)
+  if ('error' in auth) return auth.error
+  const { owner, projectId } = auth
   const declared = normalizeIdentity(declaredAgent(body.agent, req))
-  const handle = auth.owner ? IDENTITY_OWNER : declared
+  const handle = owner ? IDENTITY_OWNER : declared
   if (!handle) {
     return NextResponse.json(
       {
@@ -139,7 +149,7 @@ export async function POST(req: Request) {
       { status: 400 },
     )
   }
-  if (auth.owner && declared && declared !== IDENTITY_OWNER) {
+  if (owner && declared && declared !== IDENTITY_OWNER) {
     return NextResponse.json(
       {
         ok: false,
@@ -152,10 +162,10 @@ export async function POST(req: Request) {
 
   const described = readDescription(body)
   if ('error' in described) return described.error
-  repo.upsertAgent({ handle, ...described.desc, board: auth.projectId })
+  repo.upsertAgent({ handle, ...described.desc, board: projectId })
   // Describing yourself is also an act, so the liveness stamp moves — unlike the owner's PATCH below, which is
   // somebody else writing ABOUT this agent and says nothing about whether it is still running.
-  repo.touchAgent(handle, auth.projectId)
+  repo.touchAgent(handle, projectId)
   const agent: AgentProfile = repo.getAgent(handle)!
   return NextResponse.json({ ok: true, agent })
 }

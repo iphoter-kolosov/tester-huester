@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -10,17 +11,20 @@ import { fileURLToPath } from 'node:url'
 // judged as the board itself. This walks the ticket's own acceptance list over real HTTP:
 //   A files through REST naming itself → creator = A; B takes it to needs_review; B cannot accept; an unnamed
 //   call cannot accept and is told how to name itself; A accepts; the owner can still accept anything; an
-//   extension capture is untouched.
+//   unsigned extension capture is a guest.
 // Both ways of naming yourself are exercised: the body field and the X-TH-Agent header.
 //
-//   pnpm --filter @th/web build && pnpm --filter @th/web rest-identity-e2e
+//   Set TH_E2E_DIRECT=1 to run the same requests against source handlers without a Next build or TCP listener.
 const here = path.dirname(fileURLToPath(import.meta.url))
 const webDir = path.resolve(here, '..')
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'th-restid-'))
 const dbFile = path.join(tmp, 'th.db')
 const PORT = 4900 + Math.floor(Math.random() * 200)
 const BASE = `http://127.0.0.1:${PORT}`
-const DELEGATE_KEY = 'e2e-delegate-key-0123456789abcdef'
+const DELEGATE_KEY = randomBytes(32).toString('hex')
+const direct = process.env.TH_E2E_DIRECT === '1'
+process.env.OWNER_DELEGATE_KEY = DELEGATE_KEY
+process.env.UPLOAD_DIR = path.join(tmp, 'uploads')
 
 process.env.SQLITE_FILE = dbFile
 const { repo } = await import('@th/db')
@@ -43,7 +47,10 @@ async function check(name: string, fn: () => Promise<void>): Promise<void> {
 
 type Answer = { status: number; body: Record<string, any> }
 const send = async (method: string, p: string, body: unknown, headers: Record<string, string> = {}): Promise<Answer> => {
-  const res = await fetch(`${BASE}${p}`, { method, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
+  const req = new Request(BASE + p, { method, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
+  const res = !direct ? await fetch(req) : method === 'POST'
+    ? await (await import('../app/api/ingest/route')).POST(req)
+    : await (await import('../app/api/reports/[id]/route')).PATCH(req, { params: Promise.resolve({ id: new URL(req.url).pathname.split('/').pop()! }) })
   return { status: res.status, body: (await res.json()) as Record<string, any> }
 }
 const report = (id: string | undefined) => `/api/reports/${id}?projectKey=${board.readKey}`
@@ -55,19 +62,21 @@ const work = {
 }
 
 try {
-  child = spawn(process.execPath, [path.join(webDir, 'node_modules', 'next', 'dist', 'bin', 'next'), 'start', '-p', String(PORT)], {
-    cwd: webDir,
-    env: { ...process.env, SQLITE_FILE: dbFile, UPLOAD_DIR: path.join(tmp, 'uploads'), OWNER_DELEGATE_KEY: DELEGATE_KEY },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-  child.stderr?.on('data', (d: Buffer) => process.stderr.write(`[next] ${d}`))
-  for (let i = 0; i < 60; i++) {
-    try {
-      if ((await fetch(`${BASE}/api/agents?projectKey=${board.readKey}`)).status < 500) break
-    } catch {
-      // not listening yet
+  if (!direct) {
+    child = spawn(process.execPath, [path.join(webDir, 'node_modules', 'next', 'dist', 'bin', 'next'), 'start', '-p', String(PORT)], {
+      cwd: webDir,
+      env: { ...process.env, SQLITE_FILE: dbFile, UPLOAD_DIR: path.join(tmp, 'uploads'), OWNER_DELEGATE_KEY: DELEGATE_KEY },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    child.stderr?.on('data', (d: Buffer) => process.stderr.write(`[next] ${d}`))
+    for (let i = 0; i < 60; i++) {
+      try {
+        if ((await fetch(`${BASE}/api/agents?projectKey=${board.readKey}`)).status < 500) break
+      } catch {
+        // not listening yet
+      }
+      await new Promise((r) => setTimeout(r, 500))
     }
-    await new Promise((r) => setTimeout(r, 500))
   }
 
   const ids: Record<string, string> = {}
@@ -130,18 +139,20 @@ try {
     assert.equal(r.status, 200, JSON.stringify(r.body))
     assert.equal(r.body.status, 'verified')
   })
-  await check('10 an extension capture is untouched: filed for the owner, channel kept', async () => {
+  await check('10 an anonymous key files as a guest, channel kept', async () => {
     const r = await send('POST', '/api/ingest', { ingestKey: board.ingestKey, note: 'снимок', reporter: 'Ihor' })
     assert.equal(r.status, 200, JSON.stringify(r.body))
-    assert.equal(r.body.creator, 'owner')
+    assert.equal(r.body.creator, `guest:${board.name}`)
+    assert.equal(repo.getReport(r.body.id)!.reporterTrust, 'unknown')
     assert.equal(repo.getReport(r.body.id)!.via, 'extension')
   })
   await check('11 the ingest preflight allows the X-TH-Agent header', async () => {
-    const res = await fetch(`${BASE}/api/ingest`, { method: 'OPTIONS' })
+    const res = direct ? (await import('../app/api/ingest/route')).OPTIONS() : await fetch(`${BASE}/api/ingest`, { method: 'OPTIONS' })
     assert.match(res.headers.get('access-control-allow-headers') ?? '', /x-th-agent/)
   })
 } finally {
   child?.kill()
+  if (direct) fs.rmSync(tmp, { recursive: true, force: true })
 }
 
 console.log('')

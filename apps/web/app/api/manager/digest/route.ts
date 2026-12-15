@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import crypto from 'node:crypto'
-import { resolveAutonomy } from '@th/db'
-import { isAuthed } from '@/lib/auth'
+import { repo, resolveAutonomy } from '@th/db'
+import { ownerLogin } from '@/lib/ownerProof'
 import { collectManager, toDigestInput } from '@/lib/managerView'
 import { composeDigest } from '@/lib/digest'
 
@@ -13,8 +13,8 @@ export const dynamic = 'force-dynamic'
 // so this route is safe to call from an unattended context where the poke channel does not exist.
 //
 // AUTH — two ways in, because a browser and a cron authenticate differently:
-//   • the owner's dashboard cookie (isAuthed), for reading it by hand;
-//   • a shared secret in env TH_DIGEST_KEY, passed as ?key=, so a scheduled fetch can authenticate without a
+//   • the owner's dashboard cookie, for reading it by hand;
+//   • a shared secret in env TH_DIGEST_KEY, passed as x-th-digest-key, so a scheduled fetch can authenticate without a
 //     browser session. If TH_DIGEST_KEY is unset, the key path is closed entirely (no empty-string bypass) and only
 //     the cookie works — a scheduled fetch then simply gets 401 until the owner sets the secret on purpose.
 
@@ -37,8 +37,14 @@ function keyAuthorized(presented: string): boolean {
 
 export async function GET(req: Request) {
   const url = new URL(req.url)
-  const key = url.searchParams.get('key') ?? ''
-  const authorized = keyAuthorized(key) || (await isAuthed())
+  let key = req.headers.get('x-th-digest-key') ?? req.headers.get('x-digest-key')
+  if (key === null && url.searchParams.has('key')) {
+    // Measured from the first schema upgrade, so restarts cannot extend the window.
+    const until = Number(repo.getMeta('digest_header_since')) + 14 * 86_400_000
+    console.warn('[digest] ?key= is deprecated. Use x-th-digest-key.')
+    if (Date.now() < until) key = url.searchParams.get('key')
+  }
+  const authorized = keyAuthorized(key ?? '') || ownerLogin(req)
   if (!authorized) return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 })
 
   const now = Date.now()

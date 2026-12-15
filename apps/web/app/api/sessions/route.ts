@@ -1,3 +1,4 @@
+import { ownerProof } from '@/lib/ownerProof'
 import { NextResponse } from 'next/server'
 import { repo, normalizeIdentity } from '@th/db'
 import { resolveProjectKey } from '@/lib/projectKey'
@@ -31,6 +32,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: 'bad_json' }, { status: 400 })
   }
 
+  const proof = ownerProof(req, body)
+  if ('error' in proof) return NextResponse.json({ ok: false, error: proof.error }, { status: proof.status })
   // Every field is validated before the row is opened, so a malformed announce is refused loudly rather than
   // writing a session nobody can make sense of. openSession would throw on a bad agent/id; catching those here
   // turns them into a 400 the caller can read instead of a 500 it cannot.

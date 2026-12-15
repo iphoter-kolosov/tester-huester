@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { repo, MAX_ATTACHMENTS, type Attachment, type ReportType, type ReporterTrust, type Severity } from '@th/db'
+import { normalizeVerifyUrl, repo, MAX_ATTACHMENTS, type Attachment, type ReportType, type ReporterTrust, type Severity } from '@th/db'
 import { storage } from '@/lib/storage'
 
 // Note taxonomy contract (shared with the extension payload). Unknown/absent values fall back to defaults so
@@ -93,6 +93,29 @@ type Source = {
 
 export async function ingestCore(body: Record<string, unknown>, source: Source, headers: HeadersInit) {
   const { projectId, creator, assignee = null, session = null } = source
+  // The rrweb replay is large → store it as its own blob and keep only a URL on the report. The extension
+  // sends it gzip+base64 (`replayGz`) because a minute of a dense UI is several MB uncompressed; `replay`
+  // (plain array) stays supported for older builds and for browsers without CompressionStream.
+  let replayUrl: string | null = null
+  let replayEvents: unknown[] | null = null
+  if (typeof body.replayGz === 'string' && body.replayGz.length > 0) {
+    const maxCompressed = 4 * 1024 * 1024
+    const tooLarge = () => NextResponse.json({ ok: false, error: 'too_large' }, { status: 413, headers })
+    if (body.replayGz.length > 4 * Math.ceil(maxCompressed / 3)) return tooLarge()
+    const compressed = Buffer.from(body.replayGz, 'base64')
+    if (compressed.length > maxCompressed) return tooLarge()
+    try {
+      const { gunzipSync } = await import('node:zlib')
+      const parsed = JSON.parse(gunzipSync(compressed, { maxOutputLength: 32 * 1024 * 1024 }).toString('utf8'))
+      if (Array.isArray(parsed)) replayEvents = parsed
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') return tooLarge()
+      console.warn('ingest: invalid compressed replay, skipping')
+    }
+  } else if (Array.isArray(body.replay)) {
+    replayEvents = body.replay
+  }
+
   let screenshotUrl: string | null = null
   const shot = body.screenshot
   if (typeof shot === 'string' && shot.startsWith('data:image/')) {
@@ -113,22 +136,6 @@ export async function ingestCore(body: Record<string, unknown>, source: Source, 
     return NextResponse.json({ ok: false, error: 'empty' }, { status: 400, headers })
   }
 
-  // The rrweb replay is large → store it as its own blob and keep only a URL on the report. The extension
-  // sends it gzip+base64 (`replayGz`) because a minute of a dense UI is several MB uncompressed; `replay`
-  // (plain array) stays supported for older builds and for browsers without CompressionStream.
-  let replayUrl: string | null = null
-  let replayEvents: unknown[] | null = null
-  if (typeof body.replayGz === 'string' && body.replayGz.length > 0) {
-    try {
-      const { gunzipSync } = await import('node:zlib')
-      const parsed = JSON.parse(gunzipSync(Buffer.from(body.replayGz, 'base64')).toString('utf8'))
-      if (Array.isArray(parsed)) replayEvents = parsed
-    } catch (e) {
-      console.warn('ingest: replay decompress failed:', e)
-    }
-  } else if (Array.isArray(body.replay)) {
-    replayEvents = body.replay
-  }
   if (replayEvents && replayEvents.length > 1) {
     // `trim` is the stretch the tester selected in the editor. The clip physically starts at the checkpoint
     // at/before that point (a clip must open on a snapshot), so the player uses this to show exactly what was
@@ -206,7 +213,7 @@ export async function ingestCore(body: Record<string, unknown>, source: Source, 
     embedProjects: source.embedProjects,
     note,
     screenshotUrl,
-    pageUrl: clip(body.pageUrl, 2000),
+    pageUrl: typeof body.pageUrl === 'string' && /^https?:\/\//i.test(body.pageUrl.trim()) ? normalizeVerifyUrl(body.pageUrl) : null,
     viewport: clip(body.viewport, 40),
     userAgent: clip(body.userAgent, 500),
     context,

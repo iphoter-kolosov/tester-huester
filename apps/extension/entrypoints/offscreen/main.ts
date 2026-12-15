@@ -6,7 +6,9 @@
 // instead of a DOM event log that has to be reconstructed (and, on app-heavy pages, reconstructs into an
 // unrecognisable frame).
 
-type StartMsg = { type: 'TH_OFF_START'; streamId: string; maxSeconds?: number; collectorUrl: string }
+export {}
+
+type StartMsg = { type: 'TH_OFF_START'; streamId: string; maxSeconds?: number; collectorUrl: string; headers: Record<string, string> }
 type StopMsg = { type: 'TH_OFF_STOP' }
 
 let recorder: MediaRecorder | null = null
@@ -60,6 +62,7 @@ const HARD_CAP_S = 300
 let totalBytes = 0
 const SIZE_CAP_BYTES = 38 * 1024 * 1024 // slightly under the server's 40 MB limit — leave headroom for the last chunk
 let collectorUrl = ''
+let uploadHeaders: Record<string, string> = {}
 let stoppedByCap = false
 
 function pickMime(): string {
@@ -83,6 +86,7 @@ async function start(msg: StartMsg): Promise<{ ok: boolean; error?: string }> {
     totalBytes = 0
     stoppedByCap = false
     collectorUrl = msg.collectorUrl
+    uploadHeaders = msg.headers
     recorder.ondataavailable = (e) => {
       if (!e.data || !e.data.size) return
       chunks.push(e.data)
@@ -144,6 +148,8 @@ async function stop(): Promise<{ ok: boolean; url?: string; seconds?: number; by
   })
   const wasCapped = stoppedByCap
   const dest = collectorUrl
+  const auth = uploadHeaders
+  uploadHeaders = {}
   cleanup()
 
   if (!blob.size) return { ok: false, error: 'empty recording' }
@@ -154,7 +160,8 @@ async function stop(): Promise<{ ok: boolean; url?: string; seconds?: number; by
   try {
     const res = await fetch(dest.replace(/\/+$/, '') + '/api/upload/video', {
       method: 'POST',
-      headers: { 'content-type': blob.type || 'video/webm' },
+      headers: { 'content-type': blob.type || 'video/webm', ...auth },
+      redirect: 'error',
       body: blob,
     })
     const j = (await res.json().catch(() => null)) as { ok?: boolean; url?: string; error?: string } | null

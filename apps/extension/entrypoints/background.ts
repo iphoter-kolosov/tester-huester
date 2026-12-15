@@ -1,9 +1,24 @@
 // Two jobs: (1) screenshot the visible tab on the shortcut / popup button and hand it to the page's overlay;
 // (2) forward the finished report to the collector from the EXTENSION context — background fetches are not
 // subject to the page's CSP, so the POST works on any site.
+import { getConfig, uploadHeaders } from '@/lib/config'
+import { acquireOwnerToken, sendCapture } from '@/lib/owner'
 import { ALARM, CHECK_MINUTES, diskVersion, shouldReload } from '@/lib/selfupdate'
 
 export default defineBackground(() => {
+  // Register once, not on every MV3 worker wake (the self-update alarm fires every minute).
+  const ownerAlarm = 'th-owner-token'
+  const connect = () => { void acquireOwnerToken() }
+  chrome.runtime.onInstalled.addListener(connect)
+  chrome.runtime.onStartup.addListener(connect)
+  chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === ownerAlarm) connect() })
+  void chrome.alarms.get(ownerAlarm).then((alarm) => {
+    if (!alarm) {
+      chrome.alarms.create(ownerAlarm, { periodInMinutes: 6 * 60 })
+      connect()
+    }
+  })
+
   // Self-update of the unpacked install (lib/selfupdate.ts): new files in the folder → reload, no ⟳ by hand.
   // An alarm, not setInterval: the MV3 worker sleeps between events and a timer dies with it.
   let seenOnDisk: string | null = null
@@ -111,9 +126,17 @@ export default defineBackground(() => {
 
   async function startVideo(tabId: number, maxSeconds?: number, collectorUrl?: string) {
     try {
+      const config = await getConfig()
+      if (config.collectorUrl !== collectorUrl) return { ok: false, error: 'collector_changed' }
       await ensureOffscreen()
-      const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId })
-      return await chrome.runtime.sendMessage({ type: 'TH_OFF_START', streamId, maxSeconds, collectorUrl })
+      const streamId = await new Promise<string>((resolve, reject) => {
+        chrome.tabCapture.getMediaStreamId({ targetTabId: tabId }, (id) => {
+          const error = chrome.runtime.lastError
+          if (error) reject(new Error(error.message))
+          else resolve(id)
+        })
+      })
+      return await chrome.runtime.sendMessage({ type: 'TH_OFF_START', streamId, maxSeconds, collectorUrl, headers: uploadHeaders(config) })
     } catch (e) {
       return { ok: false, error: String((e as Error)?.message || e) }
     }
@@ -319,13 +342,8 @@ export default defineBackground(() => {
       return
     }
     if (msg?.type === 'TH_SEND') {
-      fetch(`${msg.collectorUrl}/api/ingest`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(msg.payload),
-      })
-        .then((r) => r.json())
-        .then((j) => sendResponse(j))
+      sendCapture(msg.collectorUrl, msg.payload)
+        .then(sendResponse)
         .catch((e) => sendResponse({ ok: false, error: String(e) }))
       return true // keep the message channel open for the async response
     }
@@ -342,12 +360,10 @@ export default defineBackground(() => {
       return true
     }
     if (msg?.type === 'TH_PROJECTS') {
-      // The overlay's taxonomy pickers in one call: the account's projects AND who may be addressed on each of
-      // them. Fetched from the background so it isn't subject to the page's CSP (same reason as TH_SEND), and
-      // answered by the ingest key the extension already holds — the roster endpoint wants a read key, which
-      // the extension has no business carrying. The whole answer is passed through untouched.
-      const url = `${msg.collectorUrl}/api/projects?ingestKey=${encodeURIComponent(msg.ingestKey || '')}`
-      fetch(url, { headers: { Accept: 'application/json' } })
+      getConfig().then((c) => fetch(`${c.collectorUrl}/api/projects`, {
+        headers: c.browserToken ? { 'x-th-browser': c.browserToken } : { 'x-ingest-key': c.ingestKey },
+        redirect: 'error',
+      }))
         .then((r) => r.json())
         .then((j) => sendResponse(j))
         .catch((e) => sendResponse({ ok: false, error: String(e) }))

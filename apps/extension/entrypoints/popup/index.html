@@ -14,6 +14,10 @@
       button { flex: 1; height: 38px; border: 0; border-radius: 9px; font-weight: 700; cursor: pointer; font: inherit; font-weight: 700; }
       .save { background: #131a2b; color: #e6edf7; border: 1px solid #223049; }
       .cap { background: #0a84ff; color: #fff; }
+      .links { display: flex; gap: 6px; margin-bottom: 12px; }
+      .links a { flex: 1; background: #193763; color: #e6edf7; padding: 8px; border-radius: 8px; font-size: 12px; text-decoration: none; text-align: center; }
+      .links a:hover { background: #225396; }
+      button:disabled { opacity: .5; cursor: default; }
       .hint { margin-top: 10px; color: #64748b; font-size: 11.5px; }
       .ok { color: #34d399; }
       .err { color: #f87171; }
@@ -37,13 +41,20 @@
     <a id="upd" target="_blank" rel="noopener" style="display:none;margin:-4px 0 12px;padding:8px 10px;border-radius:9px;background:#fbbf24;color:#0b1220;font-weight:800;text-decoration:none"></a>
 
     <div class="who" id="who" hidden>
-      <div>Браузер: <b id="whoName"></b> ✓</div>
+      <div><span id="browserLabel">Браузер</span> · <b id="whoName"></b> ✓</div>
       <div class="projects" id="whoProjects"></div>
       <button id="unpair" type="button">Отключить этот браузер</button>
     </div>
 
     <div class="pair" id="pairBox" hidden>
-      <p><b>Подключите браузер.</b> Введите код из 8 букв и цифр, который вам дали.</p>
+      <div id="disconnected" hidden>
+        <p id="connectText"></p>
+        <div class="links">
+          <a id="browsersLink" target="_blank" rel="noopener"></a>
+          <a id="ownerLink" target="_blank" rel="noopener"></a>
+        </div>
+      </div>
+      <p id="pairText"></p>
       <input id="code" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" spellcheck="false" />
       <div class="row"><button class="cap" id="pair" type="button">Подключить</button></div>
       <div class="hint" id="pairHint"></div>
@@ -53,15 +64,15 @@
       <button class="cap" id="capture">📸 Снять замечание</button>
     </div>
     <div class="row">
-      <button class="save" id="editor" title="Отдельное окно: вложения, вставка из буфера, перезагрузка страницы ничего не ломает">⇗ Редактор в окне</button>
+      <button class="save" id="editor">⇗ Редактор в окне</button>
     </div>
-    <div class="hint"><b>Ctrl+Shift+Y</b> — снять на странице · <b>Ctrl+Shift+U</b> — редактор в окне.</div>
+    <div class="hint" id="shortcuts"></div>
 
     <details id="adv">
-      <summary>Настройки доски</summary>
-      <label>Адрес доски<input id="url" placeholder="https://qa.ihor.work" /></label>
-      <label>Ключ проекта (для владельца)<input id="key" placeholder="th_…" /></label>
-      <label class="toggle"><input type="checkbox" id="replay" /> Запись реплея <small>(последние ~2 мин, ввод скрыт)</small></label>
+      <summary id="settings">Настройки доски</summary>
+      <label><span id="boardUrl">Адрес доски</span><input id="url" placeholder="https://qa.ihor.work" /></label>
+      <label><span id="keyLabel">Ключ проекта</span><input id="key" type="password" placeholder="th_…" /></label>
+      <label class="toggle"><input type="checkbox" id="replay" /> <span id="replayText"></span></label>
       <div class="row"><button class="save" id="save">Сохранить</button></div>
       <div class="hint" id="hint"></div>
     </details>

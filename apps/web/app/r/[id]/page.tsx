@@ -35,7 +35,7 @@ import s from './ticket.module.css'
 const AGENT_VOICE = 'agent'
 
 const NO_SITE = '(без сайта)'
-const TRUST = { staff: 'сотрудник', tester: 'тестировщик', customer: 'клиент' }
+const TRUST = { owner: 'владелец', unknown: 'не подтверждён', staff: 'сотрудник', tester: 'тестировщик', customer: 'клиент' }
 
 export const dynamic = 'force-dynamic'
 

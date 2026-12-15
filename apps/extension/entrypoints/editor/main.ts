@@ -10,7 +10,7 @@
 // through a crash) leaves the draft exactly where it was.
 import { ImageAnnotator, DEFAULT_COLORS } from '@th/core'
 import type { Prim, ReproBundle, Tool, Width } from '@th/core'
-import { getConfig } from '@/lib/config'
+import { getConfig, uploadHeaders, type Config } from '@/lib/config'
 import { buildReport, type ReportType, type Severity } from '@/lib/report'
 import {
   loadDraft, saveDraft, flushDrafts, clearDraft, hasContent,
@@ -821,13 +821,14 @@ function dataUrlToBlob(dataUrl: string): Blob {
 
 // Upload the bytes and keep only the URL: ten inline images would make the ingest body tens of megabytes.
 // Returns null on any failure so the caller can fall back to inlining rather than dropping the picture.
-async function uploadImage(collectorUrl: string, dataUrl: string): Promise<string | null> {
+async function uploadImage(config: Config, dataUrl: string): Promise<string | null> {
   try {
     const blob = dataUrlToBlob(dataUrl)
     if (blob.size > UPLOAD_MAX_BYTES) return null
-    const res = await fetch(collectorUrl.replace(/\/+$/, '') + '/api/upload/image', {
+    const res = await fetch(config.collectorUrl.replace(/\/+$/, '') + '/api/upload/image', {
       method: 'POST',
-      headers: { 'content-type': blob.type },
+      headers: { 'content-type': blob.type, ...uploadHeaders(config) },
+      redirect: 'error',
       body: blob,
     })
     const j = (await res.json().catch(() => null)) as { ok?: boolean; url?: string } | null
@@ -863,7 +864,7 @@ async function send(): Promise<void> {
     const flat = await flatten(i)
     if (!flat) continue
     const caption = items[i]!.caption.trim()
-    const url = await uploadImage(cfg.collectorUrl, flat)
+    const url = await uploadImage(cfg, flat)
     if (url) attachments.push({ url, caption })
     else { attachments.push({ image: flat, caption }); inlined++ }
   }

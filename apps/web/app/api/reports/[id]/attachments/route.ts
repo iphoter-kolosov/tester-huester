@@ -1,3 +1,4 @@
+import { projectReadKey } from '@/lib/projectKey'
 import { NextResponse } from 'next/server'
 import { repo } from '@th/db'
 import { storage } from '@/lib/storage'
@@ -14,7 +15,7 @@ export const dynamic = 'force-dynamic'
 // an inline image in the thread), so the flow is: draw → upload → paste into the reply.
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const projectKey = new URL(req.url).searchParams.get('projectKey') || ''
+  const projectKey = projectReadKey(req)
   const report = repo.resolveReport(id)
   if (!report) return NextResponse.json({ ok: false, error: 'not_found' }, { status: 404 })
 

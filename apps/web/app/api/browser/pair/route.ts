@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   if (!paired) {
     await new Promise((r) => setTimeout(r, FAIL_DELAY_MS))
     return NextResponse.json(
-      { ok: false, error: 'bad_code', message: 'Код не подошёл: проверьте буквы или попросите новый код (он действует 7 дней).' },
+      { ok: false, error: 'bad_code', message: 'Код не подошёл: проверьте буквы или попросите новый код (он одноразовый и действует 24 часа).' },
       { status: 401, headers: CORS },
     )
   }

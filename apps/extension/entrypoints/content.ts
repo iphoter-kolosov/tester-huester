@@ -1,5 +1,6 @@
 import { ImageAnnotator, DEFAULT_COLORS, bestSelector, markElements } from '@th/core'
 import type { MarkCandidate, MarkedElement, Prim, ReproBundle, Tool, Width } from '@th/core'
+import { listenForOwner } from '@/lib/owner'
 import { getConfig } from '@/lib/config'
 import { buildReport, type ReportType, type Severity } from '@/lib/report'
 import { requestBundle } from '@/lib/bridge'
@@ -30,6 +31,8 @@ export default defineContentScript({
     // world but observes the shared DOM, which is all rrweb needs.
     getConfig()
       .then((c) => {
+        // Login may navigate to /extension/owner without loading a new document.
+        if (window === window.top && location.origin === new URL(c.collectorUrl).origin) listenForOwner()
         if (!c.recordReplay) return
         startReplay()
         bindVisibility() // only the foreground tab records — background tabs cost nothing
@@ -971,8 +974,8 @@ function mount(shot: string, context: ReproBundle | null, draft: Draft | null, g
       edFit()
       // rrweb finishes laying the iframe out asynchronously; re-fit right after so the first frame is never
       // left at the wrong size, and keep fitting while the editor is open.
-      requestAnimationFrame(() => edFit())
-      setTimeout(() => edFit(), 200)
+      requestAnimationFrame(() => edFit?.())
+      setTimeout(() => edFit?.(), 200)
       window.addEventListener('resize', edFit)
       edPaint()
       if (edTimer) clearInterval(edTimer)
@@ -1558,7 +1561,7 @@ function mount(shot: string, context: ReproBundle | null, draft: Draft | null, g
       gzBytes = gz.length
       if (!gz) gzErr = 'compression unavailable'
       // Size is the only hard reason to drop a clip; gzip keeps real recordings far below the cap.
-      if (gz && gz.length < 24_000_000) replayGz = gz
+      if (gz && gz.length <= 4 * Math.floor(4 * 1024 * 1024 / 3) && new Blob([json]).size <= 32 * 1024 * 1024) replayGz = gz
       else if (!gz && replayBytes < 4_000_000) replayPayload = replay
       else replayWarn = `запись не приложена (${Math.round(replayBytes / 1e6)} МБ — слишком большая)`
     }

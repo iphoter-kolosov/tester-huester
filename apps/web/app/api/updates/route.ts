@@ -1,3 +1,4 @@
+import { ownerProof } from '@/lib/ownerProof'
 import { NextResponse } from 'next/server'
 import { repo, normalizeIdentity, UPDATE_FILTERS, type ChangeEvent, type UpdateFilter } from '@th/db'
 import { resolveProjectKey } from '@/lib/projectKey'
@@ -113,6 +114,8 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ ok: false, error: 'bad_json' }, { status: 400 })
   }
+  const proof = ownerProof(req, body)
+  if ('error' in proof) return NextResponse.json({ ok: false, error: proof.error }, { status: proof.status })
   const seq = Number(body.cursor)
   if (!Number.isFinite(seq) || seq < 0) return NextResponse.json({ ok: false, error: 'bad_cursor' }, { status: 400 })
   // Ack under the same identity the read was made under, or the agent advances a position it is not the one

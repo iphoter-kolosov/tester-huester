@@ -40,7 +40,7 @@ const COPY: Record<Lang, Copy> = {
     updateTitle: 'Обновления',
     update: ['Когда выйдет новая версия, в окне расширения появится жёлтая кнопка «Новая версия — скачать».', 'Скачайте архив и распакуйте его в ту же папку с заменой файлов. Браузер подхватит новую версию сам в течение пары минут (или нажмите ⟳ на карточке расширения).'],
     troubleTitle: 'Если что-то не так',
-    trouble: ['«Код не подошёл» — код действует 7 дней; попросите новый.', '«Этот браузер отключён» — владелец доски отключил подключение; попросите новый код.', 'Расширение пропало после перезагрузки компьютера — папку с расширением удалили или переместили; распакуйте архив заново и загрузите папку ещё раз.', 'Предупреждение «Отключите расширения в режиме разработчика» — нажмите крестик, расширение продолжит работать.'],
+    trouble: ['«Код не подошёл» — код одноразовый и действует 24 часа. Попросите новый.', '«Этот браузер отключён» — владелец доски отключил подключение; попросите новый код.', 'Расширение пропало после перезагрузки компьютера — папку с расширением удалили или переместили; распакуйте архив заново и загрузите папку ещё раз.', 'Предупреждение «Отключите расширения в режиме разработчика» — нажмите крестик, расширение продолжит работать.'],
   },
   en: {
     meta: 'Installing the tester-huester extension',
@@ -61,7 +61,7 @@ const COPY: Record<Lang, Copy> = {
     updateTitle: 'Updates',
     update: ['When a new version is out, the extension popup shows a yellow “New version — download” button.', 'Download the archive and extract it into the same folder, replacing the files. The browser picks the new version up within a couple of minutes (or click ⟳ on the extension card).'],
     troubleTitle: 'Troubleshooting',
-    trouble: ['“Code did not match” — a code is valid for 7 days; ask for a new one.', '“This browser is switched off” — the board owner revoked it; ask for a new code.', 'The extension disappeared after a restart — its folder was deleted or moved; extract again and load the folder once more.', '“Disable developer mode extensions” warning — close it; the extension keeps working.'],
+    trouble: ['“Code did not match” — codes are single-use and expire after 24 hours. Ask for a new one.', '“This browser is switched off” — the board owner revoked it; ask for a new code.', 'The extension disappeared after a restart — its folder was deleted or moved; extract again and load the folder once more.', '“Disable developer mode extensions” warning — close it; the extension keeps working.'],
   },
   hu: {
     meta: 'A tester-huester bővítmény telepítése',
@@ -82,7 +82,7 @@ const COPY: Record<Lang, Copy> = {
     updateTitle: 'Frissítések',
     update: ['Új verziónál a bővítmény ablakában sárga „Új verzió – letöltés” gomb jelenik meg.', 'Töltse le az archívumot, és bontsa ki ugyanabba a mappába a fájlok cseréjével. A böngésző pár percen belül magától betölti (vagy kattintson a ⟳ ikonra a kártyán).'],
     troubleTitle: 'Ha valami nem működik',
-    trouble: ['„A kód nem megfelelő” – a kód 7 napig érvényes; kérjen újat.', '„Ez a böngésző le van tiltva” – a tulajdonos visszavonta; kérjen új kódot.', 'Újraindítás után eltűnt a bővítmény – a mappát törölték vagy áthelyezték; bontsa ki újra, és töltse be ismét.', '„Fejlesztői módú bővítmények letiltása” figyelmeztetés – zárja be, a bővítmény tovább működik.'],
+    trouble: ['„A kód nem megfelelő” – a kód egyszer használható, 24 óráig érvényes. Kérjen újat.', '„Ez a böngésző le van tiltva” – a tulajdonos visszavonta; kérjen új kódot.', 'Újraindítás után eltűnt a bővítmény – a mappát törölték vagy áthelyezték; bontsa ki újra, és töltse be ismét.', '„Fejlesztői módú bővítmények letiltása” figyelmeztetés – zárja be, a bővítmény tovább működik.'],
   },
 }
 

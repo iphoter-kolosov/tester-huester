@@ -65,7 +65,7 @@ import {
 
 // Remote MCP shim: the SAME agent surface as src/index.ts, but reaching a DEPLOYED tester-huester over HTTPS
 // instead of the local SQLite file. This is what a project's chat on your own machine uses — it can't touch the
-// DB file on the VPS, so it goes through the per-project REST API (…?projectKey=<read_key>).
+// DB file on the VPS, so it goes through the per-project REST API (x-project-key).
 //
 // The board is agents working with each other, not one owner posting bugs: an agent can file a task FOR another
 // agent, take work, hand it back with a work report, and accept or reject the work on tickets IT filed. The rules
@@ -133,14 +133,14 @@ async function api(
   opts: { timeoutMs?: number } = {},
 ): Promise<string> {
   const url = new URL(BASE + path)
-  url.searchParams.set('projectKey', KEY)
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') url.searchParams.set(k, String(v))
   let res: Response
   try {
     // No timeout by default — wait_for_updates is a long poll and a deadline here would cut it off. Only the
     // startup lookups pass one, because nothing may hold the process between spawn and "ready".
     res = await fetch(url, {
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', 'x-project-key': KEY },
+      redirect: 'error',
       signal: opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined,
     })
   } catch (e) {
@@ -174,14 +174,14 @@ async function send(
 ): Promise<SendResult> {
   const auth: Auth = opts.auth ?? 'projectKey'
   const url = new URL(BASE + path)
-  if (auth === 'projectKey') url.searchParams.set('projectKey', KEY)
   let res: Response
   try {
     // No deadline by default — an agent write must complete, not be cut off. A caller that runs during startup
     // (the session announce) passes one, because nothing may hold the process between spawn and "ready".
     res = await fetch(url, {
       method: opts.method ?? 'PATCH',
-      headers: { Accept: 'application/json', 'content-type': 'application/json' },
+      headers: { Accept: 'application/json', 'content-type': 'application/json', ...(auth === 'projectKey' ? { 'x-project-key': KEY } : {}) },
+      redirect: 'error',
       body: JSON.stringify(payload),
       signal: opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined,
     })

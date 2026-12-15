@@ -7,6 +7,7 @@ import {
   checkAssignee,
   checkHandover,
   checkStatusTransition,
+  IDENTITY_OWNER,
   normalizeAgentRole,
   normalizeAgentTitle,
   normalizeIdentity,
@@ -141,6 +142,7 @@ function actingIdentity(agent: string | undefined): string {
  */
 function signWrite(agent: string | undefined): ActingIdentity {
   const who = acting(agent)
+  if (who.identity === IDENTITY_OWNER) throw new Error('owner_needs_proof')
   if (who.rosterHandle) repo.touchAgent(who.rosterHandle, scopeId)
   heartbeat()
   return who
@@ -345,6 +347,7 @@ server.tool(
   async ({ title, role, active, agent }) => {
     if (keyRejected) return say(needsProject('register_agent')!)
     const who = acting(agent)
+    if (who.identity === IDENTITY_OWNER) return say('owner_needs_proof')
     if (!who.rosterHandle) return say(REGISTER_NEEDS_IDENTITY)
     if (title === undefined && role === undefined && active === undefined) return say(REGISTER_NEEDS_FIELDS)
     // Validated here rather than left to the storage layer: upsertAgent stores what normalises to nothing as an
@@ -454,6 +457,7 @@ server.tool(
     const reader = normalizeIdentity(agent)
     // A named ack is the cheapest honest sign that an agent is still running — it read the board and finished the
     // work. An unnamed one says nothing about anybody, so it registers nobody.
+    if (reader === IDENTITY_OWNER) return say('owner_needs_proof')
     if (reader) repo.touchAgent(reader, scopeId)
     return say(`cursor → ${repo.setCursor(scopeId, cursor, reader)}${reader ? ` (for "${reader}")` : ''}`)
   },
@@ -595,6 +599,7 @@ server.tool(
       creator,
       assignee: to,
       reporter: taskReporter(creator),
+      trust: 'unknown',
       pageUrl: checked.links[0] ?? null,
       type: type ?? DEFAULT_TYPE,
       severity: severity ?? DEFAULT_SEVERITY,

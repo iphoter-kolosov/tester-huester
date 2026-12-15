@@ -35,7 +35,7 @@ Extracted from the QA/feedback system built inside eRENTAL.
    derived from it — never hardcode a key letter in markup.
 
 5. **Paired browsers (0.3.0).** A person's browser (tester, worker) is paired on the dashboard `/browsers` with an
-   8-character code; the extension then sends `browserToken`, and the board files the note under that person and only
+   single-use 8-character code valid for 24 hours. The extension then sends `browserToken`, and the board files the note under that person and only
    into the projects the owner ticked (first = default board). A move (`toProjectKey`) out of that set is refused
    (`browser_scope`), and the hub's Хуестер routes only among them (`allowedBoards`, agent-hub `qa/huyester.ts`).
    Public install guide for Windows Chrome/Brave: `/extension` (RU/EN/HU); permanent zip: `/extension/latest.zip`.
@@ -47,6 +47,11 @@ Extracted from the QA/feedback system built inside eRENTAL.
    signed scope for subsequent hub moves and reports `trust` and `via: 'embed'` to REST and MCP.
    The web dev/build scripts generate `public/embed.js` from `packages/embed/src/widget`.
 
+7. **Owner proof (0.3.1).** `creator: owner` on ingest requires a hashed owner credential issued after login
+   (`/extension/owner`) or a valid hub delegation. Ordinary keys give `guest:<project>` or the declared agent,
+   paired browsers give `browser:<id>`. REST and MCP expose `reporterTrust`, `trust` and `via`.
+   Always check every identity input with `lib/ownerProof.ts` before agent writes. Prefer `x-project-key` for reads.
+
 ## Repo facts (so you don't get surprised)
 
 - **Monorepo:** pnpm + Turborepo. `packages/core` (annotator, framework-agnostic), `packages/db`,
@@ -54,12 +59,9 @@ Extracted from the QA/feedback system built inside eRENTAL.
 - **DB is raw `node:sqlite`** in `packages/db/src/db.ts` (zero deps). Despite the SPEC mentioning
   Drizzle/Postgres, **Drizzle is not used** — `packages/db/src/schema.ts` and `client.ts` are empty
   stubs. Columns map 1:1 to an eventual Postgres schema.
-- **Known gaps in the current MVP** (don't assume these are done):
-  - The dashboard and `PATCH /api/reports/[id]` have **no auth**, though the SPEC/README promise a
-    shared-password gate. Blocker before any public deploy.
-  - `POST /api/ingest` has **no payload-size limit** (SPEC wants 413 on oversized).
-  - `apps/web/lib/storage.ts` writes to `public/uploads`; Next won't serve runtime-written files there
-    in production — needs an explicit route or R2.
+- Dashboard sign-in is controlled by `DASH_PASSWORD`. Owner passes always require a signed login.
+- The collector limits JSON to 64 MiB (Embed 12 MiB) and checks compressed replays before storing attachments.
+  Authenticated raw image/video uploads are limited to 12/40 MiB. Runtime files are served via `/api/asset`.
 
 ## Working agreement
 

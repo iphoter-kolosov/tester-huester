@@ -8,9 +8,10 @@ export const dynamic = 'force-dynamic'
 // back with ?e=1. Kept as an inline action so there's no extra client bundle.
 async function login(formData: FormData) {
   'use server'
+  const ownerPage = formData.get('next') === '/extension/owner'
   const pw = String(formData.get('password') || '')
   if (!checkCredential(pw)) {
-    redirect('/login?e=1')
+    redirect(ownerPage ? '/login?e=1&next=/extension/owner' : '/login?e=1')
   }
   const jar = await cookies()
   jar.set(AUTH_COOKIE, makeAuthCookieValue(), {
@@ -20,13 +21,13 @@ async function login(formData: FormData) {
     maxAge: cookieMaxAge,
     secure: process.env.NODE_ENV === 'production',
   })
-  redirect('/')
+  redirect(ownerPage ? '/extension/owner' : '/')
 }
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ e?: string; next?: string }> }) {
   // No gate configured, or already signed in → nothing to log into.
   if (!isAuthConfigured() || (await isAuthed())) redirect('/')
-  const { e } = await searchParams
+  const { e, next } = await searchParams
   const totp = isTotpConfigured()
   return (
     <main className="wrap" style={{ maxWidth: 380 }}>
@@ -34,6 +35,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <span className="h1">🔒 tester-huester</span>
       </div>
       <form action={login} className="login">
+        {next === '/extension/owner' && <input type="hidden" name="next" value={next} />}
         <label className="loginlbl" htmlFor="password">{totp ? 'Код из приложения или пароль' : 'Пароль'}</label>
         <input
           id="password"

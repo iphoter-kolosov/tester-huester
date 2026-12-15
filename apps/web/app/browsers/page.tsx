@@ -51,12 +51,12 @@ async function saveUser(form: FormData) {
 const showCode = (c: string) => `${c.slice(0, 4)}-${c.slice(4)}`
 
 function CodeBlock({ u }: { u: BrowserUser }) {
-  const live = u.pairCode && (!u.pairExpires || u.pairExpires > Date.now())
+  const live = u.pairCode && u.pairExpires && u.pairExpires > Date.now()
   if (!live) {
     return (
       <div className={s.code}>
         <span className={s.codeLabel}>Код подключения</span>
-        <span className={s.codeDead}>истёк — выпустите новый</span>
+        <span className={s.codeDead}>недействителен — выпустите новый</span>
       </div>
     )
   }
@@ -79,7 +79,7 @@ function UserCard({ u, projects }: { u: BrowserUser; projects: Project[] }) {
           <input className={s.name} name="name" defaultValue={u.name} maxLength={MAX_NAME} aria-label="Имя" />
           <span className={s.badges}>
             {!u.active && <span className={s.off}>выключен</span>}
-            <span title="Сколько браузеров подключено этим кодом">🧭 {u.browsers} {u.browsers === 1 ? 'браузер' : 'браузеров'}</span>
+            <span title="Сколько браузеров подключено у человека">🧭 {u.browsers} {u.browsers === 1 ? 'браузер' : 'браузеров'}</span>
             <span title="Сколько замечаний прислал">📝 {u.reports}</span>
             <span title={u.lastSeen ? exact(u.lastSeen) : ''}>{u.lastSeen ? `был ${ago(u.lastSeen)}` : 'ещё не подключался'}</span>
           </span>
@@ -112,7 +112,7 @@ export default async function Browsers() {
   if (!(await isAuthed())) redirect('/login')
   const users = repo.listBrowserUsers()
   const projects = repo.listProjects()
-  const days = Math.round(PAIR_CODE_TTL_MS / 86_400_000)
+  const hours = Math.round(PAIR_CODE_TTL_MS / 3_600_000)
   return (
     <Shell active="browsers">
       <div className="wrap">
@@ -120,8 +120,9 @@ export default async function Browsers() {
       <p className={s.lead}>
         Человек ставит расширение по <a href={ROUTE_INSTALL} target="_blank" rel="noopener">инструкции</a>, вводит код
         отсюда — и его замечания попадают только в отмеченные проекты. Первый отмеченный — доска по умолчанию; Хуестер
-        переносит замечание только между отмеченными. Код действует {days} дней и подходит для нескольких браузеров одного человека.
+        переносит замечание только между отмеченными. Код одноразовый и действует {hours} часа. Для каждого браузера выпустите новый код.
       </p>
+      <p><a href="/extension/owner">Подключить своё расширение как владельца</a></p>
       <div className={s.list}>
         {users.map((u) => <UserCard key={u.id} u={u} projects={projects} />)}
       </div>

@@ -200,10 +200,7 @@ function db(): DatabaseSync {
   if (!columnExists(c, 'reports', 'assignee')) c.exec('ALTER TABLE reports ADD COLUMN assignee text')
   if (!columnExists(c, 'reports', 'taken_by')) c.exec('ALTER TABLE reports ADD COLUMN taken_by text')
   if (!columnExists(c, 'reports', 'taken_at')) c.exec('ALTER TABLE reports ADD COLUMN taken_at integer')
-  // The CHANNEL a ticket arrived through, distinct from WHO filed it. A capture is the owner's action (creator =
-  // owner, so he can accept his own ticket) but it still came in through the extension — `via` keeps that
-  // provenance so nothing is lost when the fallback creator stops being 'extension'. Nullable: legacy rows and
-  // agent-filed tickets read back null.
+  // Channel is independent of identity. An extension capture can come from an owner, a tester or a guest.
   if (!columnExists(c, 'reports', 'via')) c.exec('ALTER TABLE reports ADD COLUMN via text')
   // Which paired browser filed the capture (browser_users.id). Null for the owner's own unpaired extension and for
   // agents. Kept on the report rather than derived from `reporter` text, because the routing rule (which projects
@@ -213,6 +210,14 @@ function db(): DatabaseSync {
   // Keep the signed restriction for the dispatcher even after the one-use pass has expired.
   if (!columnExists(c, 'reports', 'embed_projects')) c.exec('ALTER TABLE reports ADD COLUMN embed_projects text')
   c.exec(`
+    CREATE TABLE IF NOT EXISTS owner_tokens (
+      id text PRIMARY KEY,
+      token_hash text NOT NULL UNIQUE,
+      label text NOT NULL,
+      created_at integer NOT NULL,
+      last_used_at integer,
+      revoked_at integer
+    );
     CREATE TABLE IF NOT EXISTS embed_sites (
       id text PRIMARY KEY,
       name text NOT NULL,
@@ -235,7 +240,7 @@ function db(): DatabaseSync {
       id text PRIMARY KEY,
       name text NOT NULL,
       projects text NOT NULL DEFAULT '[]',     -- allowed project ids, JSON, in the owner's order: the first is the default
-      pair_code text,                          -- one-time-ish code typed into the extension; null once revoked
+      pair_code text,                          -- single-use, cleared on exchange
       pair_expires integer,
       active integer NOT NULL DEFAULT 1,
       created_at integer NOT NULL,
@@ -260,6 +265,16 @@ function db(): DatabaseSync {
     CREATE INDEX IF NOT EXISTS reports_assignee_idx ON reports (assignee, created_at);
     CREATE INDEX IF NOT EXISTS reports_creator_idx ON reports (creator, created_at);
   `)
+  // The old public zip shipped a working demo credential. Retire only that value on existing boards.
+  c.prepare('UPDATE projects SET ingest_key = ? WHERE ingest_key = ?').run(newIngestKey(), 'th_demo_key_0001')
+  // Previously reusable codes may already have been exchanged. Existing browser tokens stay valid.
+  c.exec(`
+    UPDATE browser_users SET pair_code = NULL, pair_expires = NULL
+      WHERE pair_code IS NOT NULL AND NOT EXISTS (SELECT 1 FROM meta WHERE key = 'single_use_pair_codes');
+    INSERT OR IGNORE INTO meta (key, value) VALUES ('single_use_pair_codes', '1');
+    CREATE UNIQUE INDEX IF NOT EXISTS browser_pair_code_idx ON browser_users (pair_code);
+  `)
+  c.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('digest_header_since', ?)").run(String(Date.now()))
   backfillLifecycleStatuses(c)
   backfillReadKeys(c)
   seedRoster(c)
@@ -324,7 +339,10 @@ function columnExists(c: DatabaseSync, table: string, column: string): boolean {
   return rows.some((r) => r.name === column)
 }
 
-// A read key is a high-entropy random token; unlike the ingest key it grants read-only, single-project scope.
+function newIngestKey(): string {
+  return 'th_' + crypto.randomBytes(16).toString('hex')
+}
+
 function newReadKey(): string {
   return 'thr_' + crypto.randomBytes(24).toString('hex')
 }
@@ -379,7 +397,7 @@ export type Attachment = { id: string; url: string; caption: string; at: number 
 export const MAX_ATTACHMENTS = 10
 const CAPTION_MAX = 2000
 
-export type ReporterTrust = 'staff' | 'tester' | 'customer'
+export type ReporterTrust = 'owner' | 'unknown' | 'staff' | 'tester' | 'customer'
 export type Report = {
   id: string; shortId: string; projectId: string; note: string; screenshotUrl: string | null; pageUrl: string | null
   viewport: string | null; userAgent: string | null; reporter: string | null; status: string; createdAt: number
@@ -396,7 +414,8 @@ export type Report = {
   // legacy rows and on tickets an agent filed directly.
   via: string | null
   browserUser: string | null
-  trust: ReporterTrust | null
+  reporterTrust: ReporterTrust | null
+  trust: ReporterTrust | null // compatibility with the first Embed clients
   embedProjects: string[] | null
 }
 
@@ -468,6 +487,7 @@ const toReport = (r: any): Report => ({
   creator: r.creator ?? null, assignee: r.assignee ?? null, takenBy: r.taken_by ?? null, takenAt: r.taken_at ?? null,
   via: r.via ?? null,
   browserUser: r.browser_user ?? null,
+  reporterTrust: r.reporter_trust ?? null,
   trust: r.reporter_trust ?? null,
   embedProjects: r.embed_projects == null ? null : parseBoards(r.embed_projects),
 })
@@ -563,9 +583,7 @@ const toBrowserUser = (r: any, browsers: number, reports: number): BrowserUser =
 })
 // A code is typed by a person from a screen: no 0/O/1/I/L, eight characters shown as XXXX-XXXX.
 const PAIR_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-// A week: long enough to send the code to a tester and have them install at their pace, short enough that a code
-// pasted into an old chat stops working on its own.
-export const PAIR_CODE_TTL_MS = 7 * DAY_MS
+export const PAIR_CODE_TTL_MS = DAY_MS
 function newPairCode(): string {
   const b = crypto.randomBytes(8)
   return Array.from(b, (x) => PAIR_ALPHABET[x % PAIR_ALPHABET.length]).join('')
@@ -629,7 +647,7 @@ export const repo = {
   // captures here) and a read key (hand to a dev agent for scoped read + status writes).
   createProject(name: string): Project {
     const id = crypto.randomUUID()
-    const ingestKey = 'th_' + crypto.randomBytes(16).toString('hex')
+    const ingestKey = newIngestKey()
     db().prepare('INSERT INTO projects (id, name, ingest_key, read_key, created_at) VALUES (?,?,?,?,?)')
       .run(id, name.trim() || 'Project', ingestKey, newReadKey(), Date.now())
     return this.getProjectById(id)!
@@ -646,6 +664,27 @@ export const repo = {
     const changed = db().prepare('UPDATE projects SET read_key = ? WHERE id = ?').run(key, projectId).changes
     if (!changed) throw new Error(`regenerateReadKey: no project ${projectId}`)
     return key
+  },
+  issueOwnerToken(label: string): { token: string; label: string } {
+    const token = 'tho_' + crypto.randomBytes(32).toString('base64url')
+    db().prepare('INSERT INTO owner_tokens (id, token_hash, label, created_at) VALUES (?,?,?,?)')
+      .run(crypto.randomUUID(), hashToken(token), label, Date.now())
+    return { token, label }
+  },
+  useOwnerToken(token: string): boolean {
+    if (!/^tho_[A-Za-z0-9_-]{43}$/.test(token)) return false
+    return db().prepare('UPDATE owner_tokens SET last_used_at = ? WHERE token_hash = ? AND revoked_at IS NULL')
+      .run(Date.now(), hashToken(token)).changes === 1
+  },
+  listOwnerTokens() {
+    return db().prepare(`SELECT id, label, created_at AS createdAt, last_used_at AS lastUsedAt, revoked_at AS revokedAt
+      FROM owner_tokens ORDER BY created_at DESC`).all() as {
+      id: string; label: string; createdAt: number; lastUsedAt: number | null; revokedAt: number | null
+    }[]
+  },
+  revokeOwnerToken(id: string): boolean {
+    return db().prepare('UPDATE owner_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL')
+      .run(Date.now(), id).changes === 1
   },
   // ── Browser users: whose browser may file notes, and into which projects ────────────────────────────────────
   listBrowserUsers(): BrowserUser[] {
@@ -686,17 +725,30 @@ export const repo = {
     const known = new Set(this.listProjects().map((p) => p.id))
     return [...new Set(ids.filter((i) => typeof i === 'string' && known.has(i)))]
   },
-  /** Trade a pairing code for a browser token. The code stays valid until it expires or the owner reissues it, so
-   *  one person can pair Chrome AND Brave with the same code; each browser gets its own token. */
+  // Claim the code and issue the token together, even across concurrent collector processes.
   pairBrowser(code: string, agent: string | null): { token: string; user: BrowserUser } | null {
     const norm = normalizePairCode(code)
     if (!norm) return null
-    const u = db().prepare('SELECT * FROM browser_users WHERE pair_code = ? AND active = 1').get(norm) as any
-    if (!u || (u.pair_expires && u.pair_expires < Date.now())) return null
-    const token = 'thb_' + crypto.randomBytes(24).toString('hex')
-    db().prepare('INSERT INTO browser_tokens (token_hash, user_id, agent, created_at) VALUES (?,?,?,?)')
-      .run(hashToken(token), u.id, agent ? agent.slice(0, 300) : null, Date.now())
-    return { token, user: this.getBrowserUser(u.id)! }
+    const c = db()
+    c.exec('BEGIN IMMEDIATE')
+    try {
+      const now = Date.now()
+      const user = c.prepare(`UPDATE browser_users SET pair_code = NULL, pair_expires = NULL
+        WHERE pair_code = ? AND active = 1 AND pair_expires > ? RETURNING id`).get(norm, now) as { id: string } | undefined
+      if (!user) {
+        c.exec('ROLLBACK')
+        return null
+      }
+      const token = 'thb_' + crypto.randomBytes(24).toString('hex')
+      c.prepare('INSERT INTO browser_tokens (token_hash, user_id, agent, created_at) VALUES (?,?,?,?)')
+        .run(hashToken(token), user.id, agent ? agent.slice(0, 300) : null, now)
+      const result = { token, user: this.getBrowserUser(user.id)! }
+      c.exec('COMMIT')
+      return result
+    } catch (e) {
+      c.exec('ROLLBACK')
+      throw e
+    }
   },
   /** Who holds this browser token — null for unknown, revoked, or a user the owner switched off. Touches last_seen. */
   browserUserByToken(token: string): BrowserUser | null {

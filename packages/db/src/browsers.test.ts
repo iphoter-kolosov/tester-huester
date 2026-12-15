@@ -15,11 +15,15 @@ const u = repo.createBrowserUser('Тестер', [a.id, 'nope', a.id])
 assert.deepEqual(u.projects, [a.id])
 assert.ok(u.pairCode && u.pairCode.length === 8, 'a fresh user gets a pairing code')
 
-// The code works typed any way, and once per browser: Chrome and Brave of one person are two tokens.
+// Each browser needs a fresh code, even when both belong to the same person.
+assert.equal(u.pairExpires! - u.createdAt, 86_400_000)
 const code = u.pairCode!
 assert.equal(normalizePairCode(code.slice(0, 4).toLowerCase() + '-' + code.slice(4)), code)
 const one = repo.pairBrowser(code.slice(0, 4) + ' ' + code.slice(4), 'Chrome')!
-const two = repo.pairBrowser(code, 'Brave')!
+assert.equal(one.user.pairCode, null)
+assert.equal(repo.pairBrowser(code, 'Brave'), null)
+const fresh = repo.updateBrowserUser(u.id, { newCode: true })!
+const two = repo.pairBrowser(fresh.pairCode!, 'Brave')!
 assert.ok(one.token.startsWith('thb_') && one.token !== two.token)
 assert.equal(repo.getBrowserUser(u.id)!.browsers, 2)
 assert.equal(repo.pairBrowser('AAAAAAAA', null), null)

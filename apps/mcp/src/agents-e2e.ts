@@ -133,6 +133,12 @@ const filed = await call('create_task', {
 const id = /id ([0-9a-f-]{36})$/.exec(filed.trim())?.[1]
 assert.ok(id, `create_task returned an id: ${filed}`)
 const row = repo.getReport(id)!
+const detail = JSON.parse(await call('get_report', { id }))
+assert.equal(detail.reporterTrust, 'unknown')
+assert.equal(detail.via, null)
+assert.match(await call('create_task', { assignee: EXECUTOR, title: 'x', body: 'y', agent: 'Owner' }), /owner_needs_proof/)
+assert.match(await call('register_agent', { agent: 'owner', title: 'x' }), /owner_needs_proof/)
+assert.match(await call('ack_updates', { agent: 'owner', cursor: 1 }), /owner_needs_proof/)
 assert.equal(row.creator, FILER, 'the filer is recorded as creator')
 assert.equal(row.assignee, EXECUTOR, 'the task is addressed to the executor')
 assert.equal(row.pageUrl, LINK, 'the first link became the page URL')

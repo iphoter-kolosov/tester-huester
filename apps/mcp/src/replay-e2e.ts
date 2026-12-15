@@ -15,10 +15,12 @@ const events = [
   { type: 3, data: { source: 2, type: 2, id: 1, x: 10, y: 20 }, timestamp: 900 },
 ]
 
+const demo = repo.listProjects().find((p) => p.name === 'Demo')
+assert.ok(demo, 'Seed the Demo project first')
 const res = await fetch(base + '/api/ingest', {
   method: 'POST',
   headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ ingestKey: 'th_demo_key_0001', note: 'replay-e2e', pageUrl: 'https://shop.example/checkout', replay: events }),
+  body: JSON.stringify({ ingestKey: demo.ingestKey, note: 'replay-e2e', pageUrl: 'https://shop.example/checkout', replay: events }),
 })
 const j = (await res.json()) as { ok?: boolean; id?: string }
 assert.ok(j.ok && j.id, 'ingest accepted')

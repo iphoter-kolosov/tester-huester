@@ -1,80 +1,48 @@
 import { NextResponse } from 'next/server'
-import { repo, IDENTITY_EXTENSION, type AgentProfile, type Project } from '@th/db'
+import { repo, IDENTITY_EXTENSION, type Project } from '@th/db'
+import { BROWSER_HEADER } from '@/lib/browserAuth'
 import { isAuthed } from '@/lib/auth'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-// Lets the extension overlay show a "send to which project" picker. Gated by a valid ingest key (the extension
-// already holds one) — single-tenant, so any valid ingest key may list the account's projects. Returns id+name
-// only (never the keys). CORS-open because the extension calls it from a content-script/background on any origin.
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'content-type, x-ingest-key',
+  'Access-Control-Allow-Headers': `content-type, x-ingest-key, ${BROWSER_HEADER}`,
 }
 
 export function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS })
 }
 
-/** What the overlay needs to render one option: a person, not a slug. `role` is the hover text. */
-type AssignableAgent = { handle: string; title: string; role: string }
-
-/**
- * Who a capture may be addressed to, and on which board each of them belongs.
- *
- * The extension holds an INGEST key, and GET /api/agents takes a READ key or the owner cookie — so the roster is
- * answered HERE, on the one call the overlay already makes. One round trip, no second credential in the browser,
- * and the picker can repopulate the instant the project changes without touching the network again.
- *
- * Assignable = active AND not the extension channel itself. `active: false` already hides the channel (that is how
- * it is kept from being given work), but the exclusion is written out anyway: this is the endpoint the extension
- * asks "whom can I hand this to", and offering the extension its own handle would be nonsense even if somebody
- * flipped that flag by hand.
- *
- * EVERY active agent is offered on EVERY board — not just the ones whose `boards` already lists this project.
- * checkAssignee, the validator this picker has to agree with, does not look at boards at all, so an agent that
- * simply has not yet TOUCHED this particular board is a valid addressee the server would accept; narrowing the
- * picker to board members was a standing trap, not a feature — it made "assign this to the agent I know does this
- * work" impossible on the one occasion it matters most: a brand-new board, before that agent has ever connected to
- * it. `onBoard` on each project entry is the ordering hint: agents already regulars here come first in `assignable`
- * (and the extension can group by it), everyone else follows — so a long roster still surfaces the usual suspects
- * first without ever hiding somebody the collector would happily accept.
- */
-function assignableByProject(projects: Project[]): { agents: AssignableAgent[]; assignable: Record<string, string[]>; onBoard: Record<string, string[]> } {
-  const roster: AgentProfile[] = repo.listAgents({ activeOnly: true }).filter((a) => a.handle !== IDENTITY_EXTENSION)
-  const assignable: Record<string, string[]> = {}
-  const onBoard: Record<string, string[]> = {}
-  for (const p of projects) {
-    const regulars = roster.filter((a) => a.boards.includes(p.id))
-    const others = roster.filter((a) => !a.boards.includes(p.id))
-    assignable[p.id] = [...regulars, ...others].map((a) => a.handle)
-    onBoard[p.id] = regulars.map((a) => a.handle)
-  }
-  return { agents: roster.map(({ handle, title, role }) => ({ handle, title, role })), assignable, onBoard }
-}
-
+// Keep browser order (first board is the default). A revoked browser cannot fall back to a key.
 export function GET(req: Request) {
-  const url = new URL(req.url)
-  const key = url.searchParams.get('ingestKey') || req.headers.get('x-ingest-key') || ''
-  const own = key ? repo.getProjectByKey(key) : null
-  if (!own) {
-    return NextResponse.json({ ok: false, error: 'bad_key' }, { status: 401, headers: CORS })
+  const params = new URL(req.url).searchParams
+  const token = req.headers.get(BROWSER_HEADER) || params.get('browser') || params.get('browserToken')
+  const rows: Project[] = []
+  if (token) {
+    const browser = repo.browserUserByToken(token)
+    if (!browser) return NextResponse.json({ ok: false, error: 'browser_revoked' }, { status: 401, headers: CORS })
+    for (const id of browser.projects) {
+      const project = repo.getProjectById(id)
+      if (project) rows.push(project)
+    }
+  } else {
+    const key = req.headers.get('x-ingest-key') || params.get('ingestKey')
+    const project = key && repo.getProjectByKey(key)
+    if (!project) return NextResponse.json({ ok: false, error: 'bad_key' }, { status: 401, headers: CORS })
+    rows.push(project)
   }
-  // id+name only — never the keys. `defaultId` = the project this ingest key belongs to, so the overlay can
-  // preselect it. The overlay sends the chosen id back as `projectId` on ingest.
-  //
-  // `agents` is a dictionary and each project carries only HANDLES into it: a role runs to several hundred
-  // characters and most agents work several boards, so embedding the profiles per project would ship the same
-  // paragraphs over and over. The client resolves a handle through the dictionary; the decision of who is
-  // assignable where stays entirely on this side.
-  const rows = repo.listProjects()
-  const { agents, assignable, onBoard } = assignableByProject(rows)
-  // `onBoard` is a subset of `assignable`, listed separately rather than nested per-handle: it lets the picker
-  // group "regulars here" from "everyone else" without re-deriving that split from ordering alone.
-  const projects = rows.map((p) => ({ id: p.id, name: p.name, assignable: assignable[p.id]!, onBoard: onBoard[p.id]! }))
-  return NextResponse.json({ ok: true, projects, agents, defaultId: own.id }, { headers: CORS })
+
+  const roster = repo.listAgents({ activeOnly: true }).filter((a) =>
+    a.handle !== IDENTITY_EXTENSION && rows.some((p) => a.boards.includes(p.id)))
+  const agents = roster.map(({ handle, title, role }) => ({ handle, title, role }))
+  const projects = rows.map(({ id, name }) => {
+    const members = roster.filter((a) => a.boards.includes(id)).map((a) => a.handle)
+    return { id, name, assignable: members, onBoard: members }
+  })
+  return NextResponse.json({ ok: true, projects, agents, defaultId: rows[0]?.id ?? null }, { headers: CORS })
 }
 
 /** Two boards whose names differ only by case or padding are one board to a human — matching that way is what

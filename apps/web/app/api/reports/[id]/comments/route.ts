@@ -1,7 +1,9 @@
+import { ownerLogin, ownerProof } from '@/lib/ownerProof'
+import { projectReadKey } from '@/lib/projectKey'
 import { NextResponse } from 'next/server'
-import { repo, normalizeIdentity, normalizeVerifyUrl, normalizeSteps, resolveSpeaker, IDENTITY_OWNER } from '@th/db'
+import { repo, normalizeVerifyUrl, normalizeSteps, resolveSpeaker, IDENTITY_OWNER } from '@th/db'
 import { isAuthed } from '@/lib/auth'
-import { declaredAgent } from '@/lib/agentHeader'
+import { boardSpeaker, declaredAgent } from '@/lib/agentHeader'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -15,7 +17,7 @@ const OWNER_DISPLAY_NAME = 'Вы'
 //     with `agent`; without one the project name still stands in, which is what pre-identity clients get.
 //   • Human — the dashboard cookie; may read and post anywhere, and delete.
 async function resolve(req: Request, id: string) {
-  const projectKey = new URL(req.url).searchParams.get('projectKey') || ''
+  const projectKey = projectReadKey(req)
   const report = repo.resolveReport(id)
   if (!report) return { error: NextResponse.json({ ok: false, error: 'not_found' }, { status: 404 }) }
 
@@ -27,7 +29,7 @@ async function resolve(req: Request, id: string) {
     }
     return { project, kind: 'agent' as const, report }
   }
-  if (!(await isAuthed())) return { error: NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 }) }
+  if (req.method === 'POST' ? !ownerLogin(req) : !(await isAuthed())) return { error: NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 }) }
   return { project: null, kind: 'human' as const, report }
 }
 
@@ -49,6 +51,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   } catch {
     return NextResponse.json({ ok: false, error: 'bad_json' }, { status: 400 })
   }
+  if (r.project) {
+    const proof = ownerProof(req, body)
+    if ('error' in proof) return NextResponse.json({ ok: false, error: proof.error }, { status: proof.status })
+  }
   const text = String(body.body ?? '').trim().slice(0, MAX_BODY)
   if (!text) return NextResponse.json({ ok: false, error: 'empty' }, { status: 400 })
 
@@ -67,7 +73,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // that does not still posts under the board's name, exactly as before — but that name does NOT become an agent,
   // because a thread signed "erental" is a board talking to itself and no reader can tell two agents apart in it.
   const speaker = r.project
-    ? resolveSpeaker(declaredAgent(body.agent, req), normalizeIdentity(r.project.name) ?? r.project.id)
+    ? resolveSpeaker(declaredAgent(body.agent, req), boardSpeaker(r.project))
     : { identity: IDENTITY_OWNER, rosterHandle: IDENTITY_OWNER }
   if (speaker.rosterHandle) repo.touchAgent(speaker.rosterHandle, r.report.projectId)
 

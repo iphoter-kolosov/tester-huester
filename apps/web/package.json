@@ -9,6 +9,7 @@
     "dev": "node ../../packages/embed/widget.mjs && next dev -p 4319",
     "build": "node ../../packages/embed/widget.mjs && next build",
     "embed-e2e": "tsx scripts/embed-e2e.mts",
+    "owner-identity-e2e": "tsx scripts/owner-identity-e2e.mts",
     "start": "next start -p 4319",
     "legacy-e2e": "tsx scripts/legacy-e2e.mts",
     "rest-identity-e2e": "tsx scripts/rest-identity-e2e.mts"

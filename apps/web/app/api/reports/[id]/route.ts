@@ -1,12 +1,11 @@
+import { ownerLogin, ownerProof } from '@/lib/ownerProof'
 import { NextResponse } from 'next/server'
 import {
   repo,
   checkAssignee,
   checkHandover,
   checkStatusTransition,
-  normalizeIdentity,
   resolveSpeaker,
-  ownerDelegateOk,
   IDENTITY_OWNER,
   type Actor,
   type EventKind,
@@ -14,10 +13,10 @@ import {
   type Severity,
   type Speaker,
 } from '@th/db'
-import { resolveProjectKey } from '@/lib/projectKey'
+import { resolveProjectKey, projectReadKey } from '@/lib/projectKey'
 import { isAuthed } from '@/lib/auth'
 import { participantsOf } from '@/lib/roster'
-import { declaredAgent, NAME_YOURSELF_HINT } from '@/lib/agentHeader'
+import { boardSpeaker, declaredAgent, NAME_YOURSELF_HINT } from '@/lib/agentHeader'
 import { reportScope } from '@/lib/browserAuth'
 
 export const runtime = 'nodejs'
@@ -59,16 +58,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   })
 }
 
-/**
- * Who an agent request is FROM. The read key proves which board it may touch; `agent` says which of the agents
- * working that board is speaking. Old clients send no `agent` at all, so the project name stands in — which is
- * exactly the identity those clients have always been shown under in the journal and the comment thread. What
- * changes with the roster is only that an inferred name is never REGISTERED as an agent: see resolveSpeaker.
- */
-function agentSpeaker(req: Request, body: Record<string, unknown>, projectName: string, projectId: string): Speaker {
-  return resolveSpeaker(declaredAgent(body.agent, req), normalizeIdentity(projectName) ?? projectId)
-}
-
 // Write endpoint with two authorized callers:
 //   • Agent  — `?projectKey=<read_key>` may set `status` and `assignee` ONLY on a report that belongs to that
 //     project. What it may set the status TO depends on who it says it is: an executor can go no further than
@@ -77,7 +66,7 @@ function agentSpeaker(req: Request, body: Record<string, unknown>, projectName: 
 //   • Human  — the dashboard cookie may set anything, including moving the report to another project.
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const projectKey = new URL(req.url).searchParams.get('projectKey') || ''
+  const projectKey = projectReadKey(req)
 
   let body: Record<string, unknown>
   try {
@@ -96,11 +85,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (!report || report.projectId !== project.id) {
       return NextResponse.json({ ok: false, error: 'not_found' }, { status: 404 })
     }
-    const delegateHeader = req.headers.get('x-th-owner-delegate')
-    const delegated = ownerDelegateOk(delegateHeader, process.env.OWNER_DELEGATE_KEY)
-    if (delegateHeader !== null && !delegated) {
-      return NextResponse.json({ ok: false, error: 'bad_owner_delegate' }, { status: 403 })
-    }
+    const proof = ownerProof(req, body)
+    if ('error' in proof) return NextResponse.json({ ok: false, error: proof.error }, { status: proof.status })
+    const delegated = proof.owner
     const hasTakenBy = 'takenBy' in body
     if (hasTakenBy && !delegated) {
       return NextResponse.json({ ok: false, error: 'owner_only' }, { status: 403 })
@@ -111,7 +98,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
     const speaker: Speaker = delegated
       ? { identity: IDENTITY_OWNER, rosterHandle: IDENTITY_OWNER }
-      : agentSpeaker(req, body, project.name, project.id)
+      : resolveSpeaker(declaredAgent(body.agent, req), boardSpeaker(project))
     const actor: Actor = { kind: delegated ? 'owner' : 'agent', identity: speaker.identity }
     let takenBy: string | null = null
     if (hasTakenBy) {
@@ -249,7 +236,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
 
   // Human path: dashboard cookie. Full property editing — status, project, type, severity, note, assignee, archived.
-  if (!(await isAuthed())) {
+  if (!ownerLogin(req)) {
+    const proof = ownerProof(req, body)
+    if ('error' in proof) return NextResponse.json({ ok: false, error: proof.error }, { status: proof.status })
     return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 })
   }
   const before = repo.resolveReport(id)

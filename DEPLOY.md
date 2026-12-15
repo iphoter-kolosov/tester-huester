@@ -55,10 +55,10 @@ loop, and move the code with a single `tar`-over-ssh rather than `git` on the bo
 
    ```bash
    docker compose exec web pnpm --filter @th/db seed
-   # → seed: project "Demo" (id=..., ingestKey=th_demo_key_0001)
+   # → seed: project "Demo" (id=...)
    ```
 
-   Note that `ingestKey` — it is the project key used in steps C and D.
+   Seed does not print credentials. Sign in to the dashboard to manage project keys.
 
 ---
 
@@ -89,24 +89,16 @@ Verify: `curl -I https://qa.ihor.work` should return a Next.js response, not a 4
 
 ## C. Build the extension with the prod collector URL
 
-The extension lives in `apps/extension` (WXT). At runtime it reads the collector URL from its popup config
-(default `http://localhost:4319`), so the fastest path is: **build, load unpacked, then set the URL + ingest
-key in the popup.**
+The WXT extension takes its default board address from `VITE_TH_COLLECTOR`. The popup can override it.
 
 ```bash
 cd apps/extension
-pnpm install
-VITE_TH_COLLECTOR=https://qa.ihor.work pnpm build   # env is reserved for a future build-time default
+VITE_TH_COLLECTOR=https://qa.ihor.work npm run zip
 ```
 
-- Output: `apps/extension/.output/chrome-mv3/`.
-- Chrome → `chrome://extensions` → enable **Developer mode** → **Load unpacked** → pick that folder.
-- Open the extension popup and set:
-  - **Collector URL** = `https://qa.ihor.work`
-  - **Ingest key** = the project's `ingestKey` from step A.4 (e.g. `th_demo_key_0001`)
-
-> `VITE_TH_COLLECTOR` is not yet wired into the WXT build (the popup value wins today). It is documented here
-> and in `apps/web/.env.example` as the intended build-time default; until it's wired, set the URL in the popup.
+Load `apps/extension/.output/chrome-mv3/` in Developer mode on `chrome://extensions`.
+For a tester, issue a single-use code at `/browsers` and enter it in the popup within 24 hours.
+For the owner, sign in and open `/extension/owner` in the same profile.
 
 ---
 
@@ -133,7 +125,7 @@ one — the shape is):
       "cwd": "/absolute/path/to/tester-huester",
       "env": {
         "SQLITE_FILE": "/absolute/path/to/th.db",
-        "TH_PROJECT_KEY": "th_demo_key_0001"
+        "TH_PROJECT_KEY": "<project read key>"
       }
     }
   }
@@ -141,8 +133,8 @@ one — the shape is):
 ```
 
 - `SQLITE_FILE` — the DB the web service writes (must match, or the MCP sees no reports).
-- `TH_PROJECT_KEY` — the project's key. **Today this is the project's `ingestKey`** (there is no separate
-  read-only key yet); the MCP reads the shared DB directly. The env var is reserved for per-project scoping.
+- `TH_PROJECT_KEY` scopes the MCP to one project. Remote MCP uses `x-project-key` for reads and scoped writes.
+  It also needs `TH_INGEST_KEY` from the same project for `create_task`.
 
 The MCP exposes `list_reports`, `get_report`, `set_status`, and `get_repro_steps` — the agent pulls captured QA
 reports, reads screenshot URL + note + repro steps, and triages status.
@@ -153,22 +145,17 @@ reports, reads screenshot URL + note + repro steps, and triages status.
 
 `OWNER_DELEGATE_KEY` is an optional, separate random secret of at least 32 characters, held only by the hub
 and the web service; never give it to project agents. The hub sends it as `x-th-owner-delegate` on
-`PATCH /api/reports/[id]?projectKey=<read_key>` to decide as `owner` on any ticket in that project, or to
+`PATCH /api/reports/[id]` with `x-project-key` to decide as `owner` on any ticket in that project, or to
 transfer its holder with `takenBy` (an existing active roster handle, including `owner`). The project read
 key and ticket scope are still required. An unset/short secret disables delegation; an invalid supplied
 header returns `403 bad_owner_delegate`, and `takenBy` without delegation returns `403 owner_only`.
 
 - **`DASH_PASSWORD`** — you choose it; set it in `~/tester-huester/.env` on hermes (step A.2). It gates the
   dashboard. Rotate by editing `.env` and `docker compose up -d` (no rebuild needed).
-- **Project key (`ingestKey`)** — created by the seed (step A.4). `ensureProject` is idempotent, so just
-  re-run the seed at any time to re-print the key:
-
-  ```bash
-  docker compose exec web pnpm --filter @th/db seed
-  # → seed: project "Demo" (id=..., ingestKey=th_demo_key_0001)
-  ```
-
-  This one value is the ingest key for the extension (step C) and the `TH_PROJECT_KEY` for the MCP (step D).
+- **Project keys** are generated on the board. The first 0.3.1 schema upgrade rotates the publicly distributed
+  demo ingest key and invalidates reusable pairing codes. Previously paired browser tokens remain valid.
+- **Hub digest** callers should pass `TH_DIGEST_KEY` in `x-th-digest-key`. The URL parameter expires 14 days
+  after the first schema upgrade. The project read key can still arrive in the legacy `projectKey` parameter.
 
 ---
 

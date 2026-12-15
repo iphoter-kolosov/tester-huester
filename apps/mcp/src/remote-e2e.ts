@@ -56,6 +56,10 @@ const server = http.createServer((req, res) => {
   req.on('data', (c: Buffer) => chunks.push(c))
   req.on('end', async () => {
     const url = new URL(req.url ?? '/', BASE)
+    if (url.searchParams.has('projectKey') || (url.pathname !== '/api/ingest' && !req.headers['x-project-key'])) {
+      res.writeHead(401).end()
+      return
+    }
     const match = route(req.method ?? 'GET', url.pathname)
     if (!match) {
       res.writeHead(404, { 'content-type': 'application/json' })
@@ -156,6 +160,10 @@ const id = /id ([0-9a-f-]{36})$/.exec(filed.trim())?.[1]
 assert.ok(id, `create_task returned an id: ${filed}`)
 assert.equal(repo.getReport(id)!.creator, ME)
 assert.equal(repo.getReport(id)!.assignee, MATE)
+const detail = JSON.parse(await call(named, 'get_report', { id })).report
+assert.equal(detail.reporterTrust, 'unknown')
+assert.equal(detail.via, null)
+assert.match(await call(named, 'create_task', { agent: 'owner', assignee: MATE, title: 'x', body: 'y' }), /owner_needs_proof/)
 console.log('7 create_task to a real addressee is filed, with the filer recorded ✓')
 
 // 8 — the comment is signed by the AGENT, not by the board: the complaint this stage exists for

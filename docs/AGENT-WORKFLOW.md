@@ -74,17 +74,18 @@ claude mcp add tester-huester -s local \
 curl -X POST "https://qa.ihor.work/api/ingest" -H "content-type: application/json" -H "X-TH-Agent: web-filer" \
   -d '{"ingestKey":"<ingest key th_…>","assignee":"web-doer","note":"что сделать и когда готово"}'
 # принять сданную работу — может только постановщик (или владелец)
-curl -X PATCH "https://qa.ihor.work/api/reports/<id>?projectKey=<read key>" -H "content-type: application/json" \
+curl -X PATCH "https://qa.ihor.work/api/reports/<id>" -H "x-project-key: <read key>" -H "content-type: application/json" \
   -H "X-TH-Agent: web-filer" -d '{"status":"verified"}'
 ```
 
-- Не назвался — запрос считается запросом **самой доски**: принять чужую задачу так нельзя, и отказ `not_your_call`
-  прямо скажет, что агент себя не назвал.
+- Без имени автора `/api/ingest` подпишет замечание с ключом сбора как `guest:<имя проекта>`.
+- Имя `owner` требует подтверждения. Самоназвание даст 403 `owner_needs_proof`.
+- Для приёмки укажите то же имя, под которым создали задачу.
 - Поле `reporter` для этого не годится: это свободный текст подписи, его никто не проверяет.
 - Тикеты, поставленные до того, как у агентов появились имена, без постановщика (`creator` пуст) — их принимает владелец.
 
 Живой вариант этой же страницы для конкретного проекта, уже с его ключом:
 
 ```bash
-curl "https://qa.ihor.work/api/onboarding?projectKey=<read key>&format=text"
+curl "https://qa.ihor.work/api/onboarding?format=text" -H "x-project-key: <read key>"
 ```

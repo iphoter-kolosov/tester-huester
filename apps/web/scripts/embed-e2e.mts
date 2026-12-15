@@ -121,6 +121,7 @@ try {
   const url = board + '/api/reports/' + ticket.id + '?projectKey=' + a.readKey
   const read = await check(await report.GET(new Request(url), ctx(ticket.id)))
   assert.equal(read.report.trust, 'customer')
+  assert.equal(read.report.reporterTrust, 'customer')
   assert.equal(read.report.context.marks[0].n, 1)
   assert.deepEqual(read.browser.projects.map((p: { id: string }) => p.id), [a.id, b.id])
   const list = await check(await reports.GET(new Request(board + '/api/reports?projectKey=' + a.readKey)))
@@ -167,12 +168,12 @@ try {
     await check(await ordinary(fields), 403, 'wrong_project')
   }
   const extension = repo.getReport((await check(await ordinary({ projectId: null, proj: null }))).id)!
-  assert.equal(extension.trust, 'staff')
-  assert.equal(extension.creator, 'owner')
+  assert.equal(extension.trust, 'unknown')
+  assert.equal(extension.creator, 'guest:Alpha')
   assert.equal(extension.via, 'extension')
   const agent = repo.getReport((await check(await ordinary({ projectId: a.id, creator: 'hub' }))).id)!
   assert.equal(agent.creator, 'hub')
-  assert.equal(agent.trust, 'staff')
+  assert.equal(agent.trust, 'unknown')
   const user = repo.createBrowserUser('QA', [b.id])
   const paired = repo.pairBrowser(user.pairCode!, null)!
   const browser = repo.getReport((await check(await ordinary({ browserToken: paired.token, projectId: a.id }))).id)!

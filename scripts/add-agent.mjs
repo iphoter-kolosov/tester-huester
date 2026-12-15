@@ -154,14 +154,15 @@ async function ask(question, fallback) {
   return answer || fallback || ''
 }
 
-async function api(collector, method, pathname, { body, cookie } = {}) {
+async function api(collector, method, pathname, { body, cookie, projectKey } = {}) {
   const url = `${collector}${pathname}`
   const headers = {}
   if (body !== undefined) headers['content-type'] = 'application/json'
   if (cookie) headers.cookie = cookie
+  if (projectKey) headers['x-project-key'] = projectKey
   let res
   try {
-    res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    res = await fetch(url, { method, headers, redirect: 'error', body: body === undefined ? undefined : JSON.stringify(body) })
   } catch (e) {
     fail(`Доска не ответила: ${method} ${url}`, String(e?.message ?? e), 'Проверьте --collector и что доска поднята.')
   }
@@ -348,7 +349,7 @@ async function main() {
 
   // ── 5. проверка: тем ли ключом и живой ли он ──────────────────────────────────────────────────────────────
   out('4/5 проверка ключа на доске…\n')
-  const roster = await api(collector, 'GET', `/api/agents?projectKey=${encodeURIComponent(project.readKey)}`)
+  const roster = await api(collector, 'GET', '/api/agents', { projectKey: project.readKey })
   if (!roster.data.ok) {
     fail(
       `Ключ записан, но доска по нему не отвечает (HTTP ${roster.res.status}): ${roster.data.message ?? roster.data.error}`,

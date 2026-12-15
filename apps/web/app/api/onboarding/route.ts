@@ -1,3 +1,4 @@
+import { projectReadKey } from '@/lib/projectKey'
 import { NextResponse } from 'next/server'
 import {
   repo,
@@ -29,8 +30,7 @@ export const dynamic = 'force-dynamic'
 type Access = { project: Project; owner: boolean }
 
 async function authorize(req: Request): Promise<Access | { error: NextResponse }> {
-  const url = new URL(req.url)
-  const key = url.searchParams.get('projectKey') || ''
+  const key = projectReadKey(req)
   if (key) {
     const project = repo.getProjectByReadKey(key)
     if (!project) return { error: NextResponse.json({ ok: false, error: 'bad_project_key' }, { status: 403 }) }
@@ -48,7 +48,7 @@ async function authorizeOwner(req: Request): Promise<Access | { error: NextRespo
   if (!(await isAuthed())) {
     return {
       error: NextResponse.json(
-        { ok: false, error: 'unauthorized', message: 'Pass ?projectKey=<read_key> as an agent, or sign in to the dashboard as the owner.' },
+        { ok: false, error: 'unauthorized', message: 'Pass x-project-key as an agent, or sign in to the dashboard as the owner.' },
         { status: 401 },
       ),
     }
