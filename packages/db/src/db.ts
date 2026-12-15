@@ -31,6 +31,8 @@ export const SESSION_LIVE_MS = 10 * 60 * 1000
 // enough that an ordinary quiet spell does not trip it, short enough to catch a stuck or dead worker within a day.
 export const SILENT_AGENT_MS = 24 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
+/** When the public demo ingest key stops working (one week after extension 0.3.1, 15.12.2026). */
+const DEMO_KEY_RETIRE_AT = Date.parse('2026-12-22T12:00:00+01:00')
 
 // Journal actors that name nobody the roster can look up: the extension channel, an empty string, and the string
 // forms a missing identity serialises to across the two languages that touch this data. Compared lowercase. The
@@ -265,8 +267,10 @@ function db(): DatabaseSync {
     CREATE INDEX IF NOT EXISTS reports_assignee_idx ON reports (assignee, created_at);
     CREATE INDEX IF NOT EXISTS reports_creator_idx ON reports (creator, created_at);
   `)
-  // The old public zip shipped a working demo credential. Retire only that value on existing boards.
-  c.prepare('UPDATE projects SET ingest_key = ? WHERE ingest_key = ?').run(newIngestKey(), 'th_demo_key_0001')
+  // The old public zip shipped a working demo credential. It no longer yields the owner identity (guest:…, own project
+  // only), so it is retired a week after 0.3.1 instead of at once: the owner's unconfigured extension keeps sending while
+  // it picks up its owner pass. The retirement runs on the first board start after this date.
+  if (Date.now() >= DEMO_KEY_RETIRE_AT) c.prepare('UPDATE projects SET ingest_key = ? WHERE ingest_key = ?').run(newIngestKey(), 'th_demo_key_0001')
   // Previously reusable codes may already have been exchanged. Existing browser tokens stay valid.
   c.exec(`
     UPDATE browser_users SET pair_code = NULL, pair_expires = NULL
