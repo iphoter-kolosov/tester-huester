@@ -1,21 +1,21 @@
 const messages = {
   ru: {
-    title: 'Замечание', note: 'Что пошло не так?', send: 'Отправить', cancel: 'Отмена', sent: 'Отправлено, №',
+    title: 'Замечание', note: 'Что пошло не так?', send: 'Отправить', cancel: 'Отмена', sent: 'Отправлено · №',
     rect: 'Рамка', arrow: 'Стрелка', draw: 'Карандаш', undo: 'Убрать пометку', loading: 'Делаем снимок…',
     failed: 'Не удалось сделать снимок', retry: 'Повторить', access: 'Нет пропуска. Проверьте вход на сайт.',
-    changed: 'Страница изменилась. Сделайте новый снимок.', close: 'Закрыть',
+    changed: 'Страница изменилась. Сделайте новый снимок.',
   },
   en: {
-    title: 'Feedback', note: 'What went wrong?', send: 'Send', cancel: 'Cancel', sent: 'Sent, #',
+    title: 'Feedback', note: 'What went wrong?', send: 'Send', cancel: 'Cancel', sent: 'Sent · #',
     rect: 'Rectangle', arrow: 'Arrow', draw: 'Pen', undo: 'Undo', loading: 'Taking a screenshot…',
     failed: 'Screenshot failed', retry: 'Retry', access: 'No pass. Check that you are signed in.',
-    changed: 'The page changed. Take a new screenshot.', close: 'Close',
+    changed: 'The page changed. Take a new screenshot.',
   },
   hu: {
-    title: 'Észrevétel', note: 'Mi történt?', send: 'Küldés', cancel: 'Mégse', sent: 'Elküldve, #',
+    title: 'Észrevétel', note: 'Mi történt?', send: 'Küldés', cancel: 'Mégse', sent: 'Elküldve · #',
     rect: 'Keret', arrow: 'Nyíl', draw: 'Ceruza', undo: 'Visszavonás', loading: 'Képernyőkép készítése…',
     failed: 'Nem sikerült képernyőképet készíteni', retry: 'Újra', access: 'Nincs engedély. Ellenőrizze a bejelentkezést.',
-    changed: 'Az oldal megváltozott. Készítsen új képernyőképet.', close: 'Bezárás',
+    changed: 'Az oldal megváltozott. Készítsen új képernyőképet.',
   },
 }
 

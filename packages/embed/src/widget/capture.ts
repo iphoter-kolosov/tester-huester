@@ -14,8 +14,7 @@ function safeUrl(raw: string) {
   }
 }
 
-export function startCapture() {
-  const logs = new Ring<ConsoleEntry>(CAPS.console)
+export function startCapture(logs = new Ring<ConsoleEntry>(CAPS.console)) {
   const network = new Ring<NetworkEntry>(CAPS.network)
   const actions = new Ring<ActionStep>(CAPS.actions)
   const recorder = new ActionRecorder(actions)
@@ -44,13 +43,17 @@ export function startCapture() {
 }
 
 export function elementsUnder(prims: Prim[], scale: number, host: HTMLElement) {
-  return markElements(prims, scale, (x, y) => document.elementsFromPoint(x, y)
-    .filter((el) => el !== host && el !== document.documentElement && el !== document.body)
-    .slice(0, 12).map((el) => {
+  return markElements(prims, scale, (x, y) => {
+    const stack = document.elementsFromPoint(x, y).filter((el) => el !== host)
+    const targets = stack.filter((el) => el !== document.documentElement && el !== document.body)
+    // Whitespace is a valid target too. Keep the geometry without copying the page's full text into a selector.
+    return (targets.length ? targets.slice(0, 12) : stack.slice(0, 1)).map((el) => {
       const r = el.getBoundingClientRect()
+      const tag = el.tagName.toLowerCase()
       return {
-        tag: el.tagName.toLowerCase(), box: { x: r.left, y: r.top, w: r.width, h: r.height },
-        selector: () => bestSelector(el),
+        tag, box: { x: r.left, y: r.top, w: r.width, h: r.height },
+        selector: () => targets.length ? bestSelector(el) : { css: tag },
       }
-    }))
+    })
+  })
 }

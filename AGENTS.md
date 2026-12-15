@@ -45,7 +45,8 @@ Extracted from the QA/feedback system built inside eRENTAL.
    passes with `@th/embed/server`. See `packages/embed/README.md`. Only create/rotate may reveal a site secret.
    Both ingest routes share `apps/web/lib/ingestCore.ts`. Ordinary keys are project-bound. Embed keeps the
    signed scope for subsequent hub moves and reports `trust` and `via: 'embed'` to REST and MCP.
-   The web dev/build scripts generate `public/embed.js` from `packages/embed/src/widget`.
+   The web dev/build scripts generate `public/embed.js` and the optional `public/embed-early.js` from
+   `packages/embed/src/widget`. Before a pass, only errors and warnings may be buffered in page memory.
 
 7. **Owner proof (0.3.1).** `creator: owner` on ingest requires a hashed owner credential issued after login
    (`/extension/owner`) or a valid hub delegation. Ordinary keys give `guest:<project>` or the declared agent,

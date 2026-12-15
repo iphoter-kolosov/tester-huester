@@ -11,7 +11,7 @@ type Reveal = { site: EmbedSite; secret: string }
 type Action = 'create' | 'save' | 'rotate' | 'revoke'
 
 function Setup({ site, secret, close }: Reveal & { close: () => void }) {
-  const script = `<script async src="${location.origin}/embed.js" data-site="${site.id}" data-pass-url="/api/huester-pass"></script>`
+  const script = `<script src="${location.origin}/embed.js" data-site="${site.id}" data-pass-url="/api/huester-pass"></script>`
   const server = `import { mintPassToken } from '@th/embed/server'
 import { auth } from '@/auth'
 
@@ -32,6 +32,7 @@ export async function GET() {
       <p>В <code>app/api/huester-pass/route.ts</code> подключите свою сессию и проверку права на отправку. В примере всем допущенным выдан уровень тестировщика.</p>
       <pre>{server}</pre>
       <strong>2. Страница сайта</strong>
+      <p>Поставьте скрипт в <code>&lt;head&gt;</code> перед скриптами сайта, чтобы поймать ранние ошибки.</p>
       <pre>{script}</pre>
       <p>Войдите на сайт с нужными правами и нажмите <kbd>Ctrl + Shift + Y</kbd>.</p>
       <Button variant="primary" onClick={close}>Секрет сохранён, скрыть</Button>

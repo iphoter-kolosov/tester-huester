@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "node ../../packages/embed/widget.mjs && next dev -p 4319",
     "build": "node ../../packages/embed/widget.mjs && next build",
+    "embed-browser-e2e": "tsx scripts/embed-browser-e2e.mts",
     "embed-e2e": "tsx scripts/embed-e2e.mts",
     "owner-identity-e2e": "tsx scripts/owner-identity-e2e.mts",
     "start": "next start -p 4319",
@@ -26,6 +27,7 @@
     "rrweb-player": "^2.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.58.2",
     "@types/node": "^22.10.5",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.0.4",

@@ -22,4 +22,7 @@ test('hotkey follows physical key on Cyrillic layout and supports custom combina
   assert.equal(labels('hu-HU').send, 'Küldés')
   assert.equal(labels('ru').send, 'Отправить')
   assert.equal(labels('en-US').send, 'Send')
+  assert.equal(labels('ru-RU').sent, 'Отправлено · №')
+  assert.equal(labels('hu').sent, 'Elküldve · #')
+  assert.equal(labels('en').sent, 'Sent · #')
 })

@@ -25,3 +25,30 @@ export function matchesHotkey(event: KeyboardEvent, spec: string): boolean {
     && event.ctrlKey === keys.includes('ctrl') && event.shiftKey === keys.includes('shift')
     && event.altKey === keys.includes('alt') && event.metaKey === keys.includes('meta')
 }
+
+export async function sendReport(request: typeof fetch, endpoint: string, report: object, takePass: () => Promise<string>) {
+  const body = JSON.stringify(report)
+  async function post() {
+    const token = await takePass()
+    return request(endpoint, {
+      method: 'POST', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(45_000),
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body,
+    })
+  }
+  let res = await post()
+  // Only definite pass rejections are safe to replay. A transport error may hide a successful write.
+  if ([401, 403, 409].includes(res.status)) {
+    void res.body?.cancel()
+    res = await post()
+  }
+  const text = await res.text()
+  let data
+  try {
+    data = JSON.parse(text)
+  } catch {
+    throw new Error(text.slice(0, 250) || 'HTTP ' + res.status)
+  }
+  if (!res.ok || !data?.ok || !data.id) throw new Error(data?.message || data?.error || 'HTTP ' + res.status)
+  return String(data.shortId || data.id)
+}

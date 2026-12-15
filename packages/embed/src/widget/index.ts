@@ -1,7 +1,8 @@
 import { startCapture } from './capture'
 import { createEditor } from './editor'
+import { bufferErrors } from './errors'
 import { labels } from './labels'
-import { matchesHotkey, readPass } from './passClient'
+import { matchesHotkey, readPass, sendReport } from './passClient'
 
 function boot(script: HTMLScriptElement) {
   const { site, passUrl = '/api/huester-pass', hotkey = 'ctrl+shift+y', button = 'off', lang } = script.dataset
@@ -10,6 +11,7 @@ function boot(script: HTMLScriptElement) {
   const t = labels(lang || navigator.language)
   // Bypass our own network capture. Neither the pass endpoint nor a report about a previous report is a repro step.
   const request = window.fetch.bind(window)
+  let early: ReturnType<typeof bufferErrors> | undefined = bufferErrors()
   let pass: ReturnType<typeof readPass> = null
   let pending: Promise<void> | undefined
   let timer: number | undefined
@@ -36,13 +38,20 @@ function boot(script: HTMLScriptElement) {
       capture?.stop()
       capture = undefined
       editor?.setEnabled(false)
-      if (!next) return
+      if (!next) {
+        if (early) timer = window.setTimeout(() => {
+          early?.().clear()
+          early = undefined
+        }, 60_000)
+        return
+      }
       // Session switched accounts. Never share a previous account's draft or action history.
       editor?.destroy()
       editor = undefined
       subject = next.sub
     }
-    capture ??= startCapture()
+    capture ??= startCapture(early?.())
+    early = undefined
     editor ??= createEditor({ t, button: button === 'on', snapshot: () => capture!.snapshot(), send })
     editor.setEnabled(true)
     window.addEventListener('keydown', onKey, true)
@@ -57,9 +66,9 @@ function boot(script: HTMLScriptElement) {
       const res = await request(passUrl, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(15_000) })
       if (res.status === 200) next = readPass((await res.json())?.token, site!)
     } catch {
-      // A host without a pass service must remain completely untouched.
+      // Missing or unreachable pass services get the same cleanup as an explicit refusal.
     }
-    if (next || editor) update(next)
+    update(next)
   }
 
   function refresh() {
@@ -69,30 +78,17 @@ function boot(script: HTMLScriptElement) {
 
   async function send(body: object) {
     const author = subject
-    if (!pass || pass.expires <= Date.now() || pending) await refresh()
-    if (!pass || author !== subject) throw new Error(t.access)
-    const token = pass.token
-    // A timeout or non-2xx reply may already have consumed the jti. Never reuse it, even on manual retry.
-    pass = null
-    window.clearTimeout(timer)
-    try {
-      const res = await request(endpoint, {
-        method: 'POST', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(45_000),
-        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      const text = await res.text()
-      let data
-      try {
-        data = JSON.parse(text)
-      } catch {
-        throw new Error(text.slice(0, 250) || 'HTTP ' + res.status)
-      }
-      if (!res.ok || !data?.ok || !data.id) throw new Error(data?.message || data?.error || 'HTTP ' + res.status)
-      return String(data.shortId || data.id)
-    } finally {
-      void refresh()
-    }
+    const id = await sendReport(request, endpoint, body, async () => {
+      if (!pass || pass.expires <= Date.now() || pending) await refresh()
+      if (!pass || author !== subject) throw new Error(t.access)
+      const token = pass.token
+      // Even a timeout may have consumed the jti. Never reuse it, including on manual retry.
+      pass = null
+      window.clearTimeout(timer)
+      return token
+    })
+    void refresh()
+    return id
   }
 
   void refresh()

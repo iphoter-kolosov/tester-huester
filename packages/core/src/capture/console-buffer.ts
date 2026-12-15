@@ -41,11 +41,14 @@ export type Unpatch = () => void
 
 // Tees console.{log,info,warn,error,debug} + uncaught errors + unhandled rejections into a ring, while
 // leaving the real console untouched. MUST run in the page's MAIN world to see the app's own logs.
-export function patchConsole(ring: Ring<ConsoleEntry>, target: Console = console, win?: Window & typeof globalThis, now: () => number = Date.now): Unpatch {
+export function patchConsole(
+  ring: Ring<ConsoleEntry>, target: Console = console, win?: Window & typeof globalThis,
+  now: () => number = Date.now, levels: readonly Level[] = LEVELS,
+): Unpatch {
   const originals = new Map<Level, (...a: unknown[]) => void>()
   const installed = new Map<Level, (...a: unknown[]) => void>()
   let active = true
-  for (const level of LEVELS) {
+  for (const level of levels) {
     const orig = target[level] as (...a: unknown[]) => void
     originals.set(level, orig)
     target[level] = (...args: unknown[]) => {
@@ -64,7 +67,7 @@ export function patchConsole(ring: Ring<ConsoleEntry>, target: Console = console
   win?.addEventListener?.('unhandledrejection', onRejection as EventListener)
   return () => {
     active = false
-    for (const level of LEVELS) {
+    for (const level of levels) {
       const orig = originals.get(level)
       if (orig && target[level] === installed.get(level)) target[level] = orig
     }
