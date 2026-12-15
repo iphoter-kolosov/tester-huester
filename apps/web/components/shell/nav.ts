@@ -9,8 +9,9 @@ export const ROUTE_STATS = '/stats'
 export const ROUTE_SETUP = '/setup'
 export const ROUTE_CONNECT = '/agents/connect'
 export const ROUTE_BROWSERS = '/browsers'
+export const ROUTE_SITES = '/sites'
 
-export type NavKey = 'mine' | 'manager' | 'tickets' | 'agents' | 'stats' | 'browsers' | 'setup'
+export type NavKey = 'mine' | 'manager' | 'tickets' | 'agents' | 'stats' | 'browsers' | 'sites' | 'setup'
 
 export type NavItem = {
   key: NavKey
@@ -34,6 +35,7 @@ export const NAV: readonly NavItem[] = [
   { key: 'stats', href: ROUTE_STATS, label: 'Статистика', hint: 'Здоровье агентов, заторы, поток и здоровье системы', countTone: 'none' },
   // Чьи браузеры шлют замечания и в какие проекты. Цифры нет: экран открывают, когда добавляют человека.
   { key: 'browsers', href: ROUTE_BROWSERS, label: 'Браузеры', hint: 'Кто снимает замечания и в какие проекты они идут', countTone: 'none' },
+  { key: 'sites', href: ROUTE_SITES, label: 'Сайты', hint: 'Где можно отправлять замечания без расширения', countTone: 'none' },
 ]
 
 // Настройка живёт отдельно и внизу: ключи и проекты нужны примерно дважды в месяц, а места на главном

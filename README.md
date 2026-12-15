@@ -6,6 +6,12 @@ and by **MCP**, so AI agents pull reports and act on them. Self-hosted, MCP-nati
 
 Extracted and re-architected from the QA/feedback system built inside eRENTAL.
 
+## Хуестер Embed
+
+Владелец подключает сайт в разделе «Сайты» (`/sites`), выбирает точные Origin и проекты и один раз получает секрет. Сайт выдаёт вошедшему пользователю одноразовый пропуск через `@th/embed/server`. После этого Ctrl+Shift+Y открывает форму со снимком и пометками без установки расширения. [Инструкция для Next.js и Express](packages/embed/README.md).
+
+`POST /api/embed/ingest` принимает до 12 МиБ. В REST и MCP у отчёта есть `trust` и структурный автор `site:<siteId>/<sub>`. Для обычного `/api/ingest` ключ даёт `staff` и разрешает запись только в свой проект. Чужой `proj` или `projectId` возвращает 403 `wrong_project`. Привязанный браузер даёт `tester` и сохраняет свои ограничения.
+
 ## Status
 
 | Piece | State |

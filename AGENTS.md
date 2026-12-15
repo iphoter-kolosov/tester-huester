@@ -41,6 +41,12 @@ Extracted from the QA/feedback system built inside eRENTAL.
    Public install guide for Windows Chrome/Brave: `/extension` (RU/EN/HU); permanent zip: `/extension/latest.zip`.
    Guide screenshots: `apps/web/public/extension/guide/<lang>/`, retaken by a Playwright run with the unpacked zip.
 
+6. **Embed.** The owner registers exact origins and project ids in `/sites`. The host server signs one-use
+   passes with `@th/embed/server`. See `packages/embed/README.md`. Only create/rotate may reveal a site secret.
+   Both ingest routes share `apps/web/lib/ingestCore.ts`. Ordinary keys are project-bound. Embed keeps the
+   signed scope for subsequent hub moves and reports `trust` and `via: 'embed'` to REST and MCP.
+   The web dev/build scripts generate `public/embed.js` from `packages/embed/src/widget`.
+
 ## Repo facts (so you don't get surprised)
 
 - **Monorepo:** pnpm + Turborepo. `packages/core` (annotator, framework-agnostic), `packages/db`,

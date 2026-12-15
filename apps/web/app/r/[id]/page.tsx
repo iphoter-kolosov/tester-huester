@@ -35,6 +35,7 @@ import s from './ticket.module.css'
 const AGENT_VOICE = 'agent'
 
 const NO_SITE = '(без сайта)'
+const TRUST = { staff: 'сотрудник', tester: 'тестировщик', customer: 'клиент' }
 
 export const dynamic = 'force-dynamic'
 
@@ -211,7 +212,9 @@ export default async function ReportDetail({ params }: { params: Promise<{ id: s
                   уже отвечает орган передачи выше, и второй ответ рядом с первым читается как противоречие. */}
               <div className={s.cardrow}>
                 <span className={s.cardk}>Поставил</span>
-                {r.creator ? (
+                {r.via === 'embed' ? (
+                  <span className={s.factv} title={r.creator ?? undefined}>{r.reporter || r.creator} · Embed</span>
+                ) : r.creator ? (
                   <AgentChip
                     handle={r.creator}
                     title={roster[r.creator]?.title ?? null}
@@ -266,6 +269,12 @@ export default async function ReportDetail({ params }: { params: Promise<{ id: s
                 <span className={s.factv}>{r.viewport || '—'}</span>
                 <span className={s.factk}>Снял</span>
                 <span className={s.factv}>{r.reporter || '—'}</span>
+                {r.trust && (
+                  <>
+                    <span className={s.factk}>Доверие</span>
+                    <span className={s.factv}>{TRUST[r.trust]}</span>
+                  </>
+                )}
                 <span className={s.factk}>Браузер</span>
                 <span className={cx(s.factv, s.factv_quiet)}>{r.userAgent || '—'}</span>
                 <span className={s.factk}>Создан</span>

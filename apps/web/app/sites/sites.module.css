@@ -1,0 +1,26 @@
+.manager { max-width: 800px; overflow-wrap: anywhere; }
+.lead, .setup p, .card code, .form legend { color: var(--muted); font-size: var(--fs-sm); line-height: 1.6; margin: 0; }
+.lead { max-width: var(--measure); margin-bottom: var(--s5); }
+.manager h3 { margin: 0; font: 700 var(--fs-h2) var(--font-display); }
+.card, .form, .setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding: var(--s4);
+  border: 1px solid var(--border); border-radius: var(--r3); background: var(--panel); margin-bottom: var(--s4); box-shadow: var(--shadow-1); }
+.card .form { padding: 0; margin: 0; border: 0; box-shadow: none; }
+.form > label { display: grid; gap: var(--s1); font-size: var(--fs-sm); }
+.form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.form legend { padding: 0; margin-bottom: var(--s2); }
+.form textarea, .form input[name], .setup pre { font: inherit; padding: var(--s2) var(--s3); color: var(--text);
+  background: var(--paper); border: 1px solid var(--border-strong); border-radius: var(--r2); width: 100%; }
+.form textarea { resize: vertical; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.project { display: inline-flex; gap: var(--s2); align-items: baseline; flex-wrap: wrap; background: var(--paper); border: 1px solid var(--border);
+  font-size: var(--fs-sm); border-radius: var(--r2); padding: 5px 10px; }
+label.project { cursor: pointer; }
+.project input { accent-color: var(--accent); margin: 0; }
+.project em { font-style: normal; font-size: var(--fs-xs); font-weight: 700; color: var(--accent-ink); }
+.error { color: var(--danger-ink); }
+.setup { border-color: var(--accent); justify-items: start; }
+.setup pre { margin: 0; white-space: pre-wrap; user-select: all; font: var(--fs-sm)/1.6 var(--font-mono); }
+.setup .secret { font-weight: 700; color: var(--accent-ink); }
+@media (max-width: 600px) {
+  .card, .form, .setup { padding: var(--s3); }
+}

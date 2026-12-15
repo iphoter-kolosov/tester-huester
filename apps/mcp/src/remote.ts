@@ -664,8 +664,7 @@ server.tool(
     if (!checked.ok) return say(checked.message)
     const who = await actingIdentity(agent)
     if ('err' in who) return say(who.err)
-    // The id, not the key's own project: an ingest key may deposit into any project of the account, and a task
-    // filed onto the wrong board is invisible to the agent it was written for.
+    // The collector checks that the read and ingest keys point at the same board before filing.
     const ref = await projectRef()
     if ('err' in ref) return say(ref.err)
 

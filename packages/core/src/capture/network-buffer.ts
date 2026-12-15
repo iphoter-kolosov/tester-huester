@@ -12,19 +12,21 @@ export function wrapFetchXhr(ring: Ring<NetworkEntry>, win: (Window & typeof glo
   const w = win as unknown as { fetch?: typeof fetch; XMLHttpRequest?: typeof XMLHttpRequest }
   const origFetch = w.fetch
   const OrigXHR = w.XMLHttpRequest
+  let active = true
 
   if (typeof origFetch === 'function') {
     w.fetch = function (this: unknown, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+      if (!active) return origFetch.apply(this, [input, init])
       const start = now()
       const method = (init?.method || (typeof input === 'object' && 'method' in input ? (input as Request).method : 'GET') || 'GET').toUpperCase()
       const url = urlOf(input)
       return origFetch.apply(this, [input as RequestInfo, init] as Parameters<typeof fetch>).then(
         (res: Response) => {
-          push(ring, { method, url: redactUrl(url), status: res.status, ms: Math.round(now() - start), kind: 'fetch', ts: start })
+          if (active) push(ring, { method, url: redactUrl(url), status: res.status, ms: Math.round(now() - start), kind: 'fetch', ts: start })
           return res
         },
         (err: unknown) => {
-          push(ring, { method, url: redactUrl(url), status: 0, ms: Math.round(now() - start), kind: 'fetch', error: errText(err), ts: start })
+          if (active) push(ring, { method, url: redactUrl(url), status: 0, ms: Math.round(now() - start), kind: 'fetch', error: errText(err), ts: start })
           throw err
         },
       )
@@ -34,6 +36,7 @@ export function wrapFetchXhr(ring: Ring<NetworkEntry>, win: (Window & typeof glo
   if (typeof OrigXHR === 'function') {
     const Wrapped = function (this: XMLHttpRequest) {
       const xhr = new OrigXHR()
+      if (!active) return xhr
       let method = 'GET'
       let url = ''
       let start = 0
@@ -49,20 +52,26 @@ export function wrapFetchXhr(ring: Ring<NetworkEntry>, win: (Window & typeof glo
         start = now()
         xhr.addEventListener('loadend', () => {
           const failed = xhr.status === 0
-          push(ring, { method, url: redactUrl(url), status: xhr.status, ms: Math.round(now() - start), kind: 'xhr', error: failed ? 'network error / aborted' : undefined, ts: start })
-        })
+          if (active) push(ring, { method, url: redactUrl(url), status: xhr.status, ms: Math.round(now() - start), kind: 'xhr', error: failed ? 'network error / aborted' : undefined, ts: start })
+        }, { once: true })
         // @ts-expect-error variadic passthrough
         return origSend.apply(xhr, args)
       }
       return xhr
     } as unknown as typeof XMLHttpRequest
+    // Keep host checks such as xhr.readyState === XMLHttpRequest.DONE working during capture.
+    Object.setPrototypeOf(Wrapped, OrigXHR)
     Wrapped.prototype = OrigXHR.prototype
     w.XMLHttpRequest = Wrapped
   }
 
+  // A host may install its own instrumentation after ours. Losing a pass must not undo those changes.
+  const installedFetch = w.fetch
+  const installedXHR = w.XMLHttpRequest
   return () => {
-    if (origFetch) w.fetch = origFetch
-    if (OrigXHR) w.XMLHttpRequest = OrigXHR
+    active = false
+    if (origFetch && w.fetch === installedFetch) w.fetch = origFetch
+    if (OrigXHR && w.XMLHttpRequest === installedXHR) w.XMLHttpRequest = OrigXHR
   }
 }
 

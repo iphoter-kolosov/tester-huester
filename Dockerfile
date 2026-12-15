@@ -3,7 +3,7 @@
 # (target VPS is Oracle 'hermes', aarch64) — node:24-slim is multi-arch and pulls the right variant.
 #
 # Multi-stage:
-#   builder — install the @th/web subgraph (web + packages/core + packages/db) and run `next build`
+#   builder — install the @th/web subgraph (web + packages/core + packages/db + packages/embed) and run `next build`
 #   runner  — carry the built app + node_modules, drop to a non-root user, `pnpm --filter @th/web start`
 #
 # Only the web subgraph is installed (`--filter @th/web...`), so the extension's `wxt prepare`
@@ -25,6 +25,7 @@ COPY apps/mcp/package.json        apps/mcp/package.json
 COPY apps/extension/package.json  apps/extension/package.json
 COPY packages/core/package.json   packages/core/package.json
 COPY packages/db/package.json     packages/db/package.json
+COPY packages/embed/package.json  packages/embed/package.json
 
 RUN pnpm install --frozen-lockfile --filter @th/web...
 

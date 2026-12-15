@@ -209,7 +209,26 @@ function db(): DatabaseSync {
   // agents. Kept on the report rather than derived from `reporter` text, because the routing rule (which projects
   // this browser's notes may reach) is looked up from it long after the capture.
   if (!columnExists(c, 'reports', 'browser_user')) c.exec('ALTER TABLE reports ADD COLUMN browser_user text')
+  if (!columnExists(c, 'reports', 'reporter_trust')) c.exec('ALTER TABLE reports ADD COLUMN reporter_trust text')
+  // Keep the signed restriction for the dispatcher even after the one-use pass has expired.
+  if (!columnExists(c, 'reports', 'embed_projects')) c.exec('ALTER TABLE reports ADD COLUMN embed_projects text')
   c.exec(`
+    CREATE TABLE IF NOT EXISTS embed_sites (
+      id text PRIMARY KEY,
+      name text NOT NULL,
+      origins text NOT NULL,
+      projects text NOT NULL,
+      secret_hash text NOT NULL,
+      secret text NOT NULL,
+      created_at integer NOT NULL,
+      revoked_at integer
+    );
+    CREATE TABLE IF NOT EXISTS embed_jti (
+      jti text PRIMARY KEY,
+      site_id text NOT NULL,
+      exp integer NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS embed_jti_exp_idx ON embed_jti (exp);
     -- A person's browser the owner lets file notes (a tester, a contractor, the owner's own second machine), and the
     -- projects those notes may land in. The owner decides the projects; the browser never chooses.
     CREATE TABLE IF NOT EXISTS browser_users (
@@ -360,6 +379,7 @@ export type Attachment = { id: string; url: string; caption: string; at: number 
 export const MAX_ATTACHMENTS = 10
 const CAPTION_MAX = 2000
 
+export type ReporterTrust = 'staff' | 'tester' | 'customer'
 export type Report = {
   id: string; shortId: string; projectId: string; note: string; screenshotUrl: string | null; pageUrl: string | null
   viewport: string | null; userAgent: string | null; reporter: string | null; status: string; createdAt: number
@@ -376,6 +396,8 @@ export type Report = {
   // legacy rows and on tickets an agent filed directly.
   via: string | null
   browserUser: string | null
+  trust: ReporterTrust | null
+  embedProjects: string[] | null
 }
 
 // Accept only well-formed entries and cap the list. Used on both the write and the read path: a row written by
@@ -446,6 +468,8 @@ const toReport = (r: any): Report => ({
   creator: r.creator ?? null, assignee: r.assignee ?? null, takenBy: r.taken_by ?? null, takenAt: r.taken_at ?? null,
   via: r.via ?? null,
   browserUser: r.browser_user ?? null,
+  trust: r.reporter_trust ?? null,
+  embedProjects: r.embed_projects == null ? null : parseBoards(r.embed_projects),
 })
 
 function parseJson(s: unknown): unknown | null {
@@ -472,6 +496,8 @@ export type NewReport = {
   // the ticket. Omitted for agent-filed tickets.
   via?: string | null
   browserUser?: string | null
+  trust?: ReporterTrust | null
+  embedProjects?: string[] | null
 }
 
 // ── sessions: one running process of an agent handle ──────────────────────────────────────────────────────
@@ -549,6 +575,16 @@ export function normalizePairCode(v: string): string | null {
   return s.length === 8 ? s : null
 }
 const hashToken = (t: string): string => crypto.createHash('sha256').update(t).digest('hex')
+
+export type EmbedSiteInput = { name: string; origins: string[]; projects: string[] }
+export type EmbedSite = EmbedSiteInput & { id: string; createdAt: number; revokedAt: number | null }
+const SITE_FIELDS = 'id, name, origins, projects, created_at, revoked_at'
+const toSite = (r: any): EmbedSite => ({
+  id: r.id, name: r.name, origins: parseBoards(r.origins), projects: parseBoards(r.projects),
+  createdAt: r.created_at, revokedAt: r.revoked_at ?? null,
+})
+const newSiteId = () => 'site_' + Array.from(crypto.randomBytes(16), (n) => 'abcdefghijklmnopqrstuvwxyz234567'[n & 31]).join('')
+const newSiteSecret = () => crypto.randomBytes(32).toString('base64url')
 
 export const repo = {
   getProjectByKey(key: string): Project | null {
@@ -675,13 +711,58 @@ export const repo = {
     db().prepare('UPDATE browser_users SET last_seen = ? WHERE id = ?').run(now, u.id)
     return u
   },
+  // The verifier alone reads the HMAC key. Never SELECT * on the owner's read path, even for one site.
+  getEmbedSite(id: string): EmbedSite | null {
+    const row = db().prepare(`SELECT ${SITE_FIELDS} FROM embed_sites WHERE id = ?`).get(id)
+    return row ? toSite(row) : null
+  },
+  listEmbedSites(): EmbedSite[] {
+    return db().prepare(`SELECT ${SITE_FIELDS} FROM embed_sites ORDER BY created_at DESC`).all().map(toSite)
+  },
+  embedOriginAllowed(origin: string): boolean {
+    return !!db().prepare(`SELECT 1 FROM embed_sites s, json_each(s.origins) o
+      WHERE s.revoked_at IS NULL AND o.value = ? LIMIT 1`).get(origin)
+  },
+  getEmbedSiteForVerify(id: string): (EmbedSite & { secret: string }) | null {
+    const row = db().prepare(`SELECT ${SITE_FIELDS}, secret FROM embed_sites WHERE id = ?`).get(id)
+    return row ? { ...toSite(row), secret: row.secret as string } : null
+  },
+  createEmbedSite({ name, origins, projects }: EmbedSiteInput): { site: EmbedSite; secret: string } {
+    const id = newSiteId()
+    const secret = newSiteSecret()
+    db().prepare('INSERT INTO embed_sites (id, name, origins, projects, secret_hash, secret, created_at) VALUES (?,?,?,?,?,?,?)')
+      .run(id, name, JSON.stringify(origins), JSON.stringify(projects), hashToken(secret), secret, Date.now())
+    return { site: this.getEmbedSite(id)!, secret }
+  },
+  updateEmbedSite(id: string, x: Partial<EmbedSiteInput>): EmbedSite | null {
+    const result = db().prepare(`UPDATE embed_sites SET name = COALESCE(?, name), origins = COALESCE(?, origins),
+      projects = COALESCE(?, projects) WHERE id = ? AND revoked_at IS NULL`)
+      .run(x.name ?? null, x.origins ? JSON.stringify(x.origins) : null, x.projects ? JSON.stringify(x.projects) : null, id)
+    return result.changes ? this.getEmbedSite(id) : null
+  },
+  rotateEmbedSecret(id: string): string | null {
+    const secret = newSiteSecret()
+    const result = db().prepare('UPDATE embed_sites SET secret = ?, secret_hash = ? WHERE id = ? AND revoked_at IS NULL')
+      .run(secret, hashToken(secret), id)
+    return result.changes ? secret : null
+  },
+  revokeEmbedSite(id: string): boolean {
+    return db().prepare('UPDATE embed_sites SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL').run(Date.now(), id).changes > 0
+  },
+  claimJti(jti: string, siteId: string, exp: number): boolean {
+    const c = db()
+    c.prepare('DELETE FROM embed_jti WHERE exp <= unixepoch()').run()
+    // The unique constraint arbitrates concurrent requests, including across board processes.
+    return c.prepare('INSERT INTO embed_jti (jti, site_id, exp) VALUES (?,?,?) ON CONFLICT(jti) DO NOTHING')
+      .run(jti, siteId, exp).changes > 0
+  },
   createReport(x: NewReport): Report {
     const id = crypto.randomUUID()
     const attachments = normalizeAttachments(x.attachments)
     db().prepare(
-      `INSERT INTO reports (id, project_id, note, screenshot_url, page_url, viewport, user_agent, reporter, status, created_at, context, replay_url, video_url, video_seconds, video_trim, video_frames, attachments, type, severity, creator, assignee, via, browser_user)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    ).run(id, x.projectId, x.note, x.screenshotUrl ?? null, x.pageUrl ?? null, x.viewport ?? null, x.userAgent ?? null, x.reporter ?? null, STATUS_NEW, Date.now(), x.context != null ? JSON.stringify(x.context) : null, x.replayUrl ?? null, x.videoUrl ?? null, x.videoSeconds ?? null, x.videoTrim ? JSON.stringify(x.videoTrim) : null, x.videoFrames?.length ? JSON.stringify(x.videoFrames) : null, attachments.length ? JSON.stringify(attachments) : null, x.type ?? 'bug', x.severity ?? null, x.creator ?? null, x.assignee ?? null, x.via ?? null, x.browserUser ?? null)
+      `INSERT INTO reports (id, project_id, note, screenshot_url, page_url, viewport, user_agent, reporter, status, created_at, context, replay_url, video_url, video_seconds, video_trim, video_frames, attachments, type, severity, creator, assignee, via, browser_user, reporter_trust, embed_projects)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).run(id, x.projectId, x.note, x.screenshotUrl ?? null, x.pageUrl ?? null, x.viewport ?? null, x.userAgent ?? null, x.reporter ?? null, STATUS_NEW, Date.now(), x.context != null ? JSON.stringify(x.context) : null, x.replayUrl ?? null, x.videoUrl ?? null, x.videoSeconds ?? null, x.videoTrim ? JSON.stringify(x.videoTrim) : null, x.videoFrames?.length ? JSON.stringify(x.videoFrames) : null, attachments.length ? JSON.stringify(attachments) : null, x.type ?? 'bug', x.severity ?? null, x.creator ?? null, x.assignee ?? null, x.via ?? null, x.browserUser ?? null, x.trust ?? null, x.embedProjects ? JSON.stringify(x.embedProjects) : null)
     return this.getReport(id)!
   },
   // Backwards compatible: the old call site passed only `status`. New filters (projectId, type) are additive

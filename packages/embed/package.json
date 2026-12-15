@@ -1,0 +1,29 @@
+{
+  "name": "@th/embed",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/pass.ts",
+    "./server": "./src/server.ts"
+  },
+  "files": ["dist"],
+  "publishConfig": {
+    "exports": {
+      ".": "./dist/pass.js",
+      "./server": "./dist/server.js"
+    }
+  },
+  "scripts": {
+    "prepack": "tsc -p tsconfig.package.json",
+    "test": "tsx src/pass.test.ts && tsx src/widget/passClient.test.ts",
+    "widget": "node widget.mjs"
+  },
+  "devDependencies": {
+    "@th/core": "workspace:*",
+    "@types/node": "^22.10.5",
+    "esbuild": "^0.28.1",
+    "html-to-image": "1.11.13",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}

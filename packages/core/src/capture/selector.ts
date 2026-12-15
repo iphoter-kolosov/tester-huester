@@ -1,4 +1,5 @@
 import { finder } from '@medv/finder'
+import { isSensitiveField, scrubTokens } from './redact.js'
 import type { SelectorCandidates } from './types.js'
 
 // One clicked element → several ways to find it again. The CSS path (from @medv/finder) is exact but
@@ -12,14 +13,16 @@ export function bestSelector(el: Element): SelectorCandidates {
     css = fallbackCss(el)
   }
   const role = el.getAttribute('role') || implicitRole(el)
-  const name = accessibleName(el)
-  const text = shortText(el)
+  // A masked change event still leaked a password through the selector's input.value fallback.
+  const sensitive = /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && isSensitiveField(el)
+  const name = sensitive ? undefined : accessibleName(el)
+  const text = sensitive ? undefined : shortText(el)
   const testid = el.getAttribute('data-testid') || el.getAttribute('data-test') || el.getAttribute('data-cy') || undefined
   return {
     css,
     role: role || undefined,
-    name: name || undefined,
-    text: text || undefined,
+    name: name ? scrubTokens(name) : undefined,
+    text: text ? scrubTokens(text) : undefined,
     testid: testid || undefined,
   }
 }

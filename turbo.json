@@ -2,6 +2,6 @@
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
     "dev": { "cache": false, "persistent": true },
-    "build": { "dependsOn": ["^build"], "outputs": ["dist/**", ".next/**", ".output/**"] }
+    "build": { "dependsOn": ["^build"], "outputs": ["dist/**", "public/embed.js", ".next/**", ".output/**"] }
   }
 }

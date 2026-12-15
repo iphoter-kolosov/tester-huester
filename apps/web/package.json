@@ -6,8 +6,9 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "next dev -p 4319",
-    "build": "next build",
+    "dev": "node ../../packages/embed/widget.mjs && next dev -p 4319",
+    "build": "node ../../packages/embed/widget.mjs && next build",
+    "embed-e2e": "tsx scripts/embed-e2e.mts",
     "start": "next start -p 4319",
     "legacy-e2e": "tsx scripts/legacy-e2e.mts",
     "rest-identity-e2e": "tsx scripts/rest-identity-e2e.mts"
@@ -15,6 +16,7 @@
   "dependencies": {
     "@th/core": "workspace:*",
     "@th/db": "workspace:*",
+    "@th/embed": "workspace:*",
     "next": "^15.1.4",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",

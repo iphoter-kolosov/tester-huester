@@ -43,26 +43,30 @@ export type Unpatch = () => void
 // leaving the real console untouched. MUST run in the page's MAIN world to see the app's own logs.
 export function patchConsole(ring: Ring<ConsoleEntry>, target: Console = console, win?: Window & typeof globalThis, now: () => number = Date.now): Unpatch {
   const originals = new Map<Level, (...a: unknown[]) => void>()
+  const installed = new Map<Level, (...a: unknown[]) => void>()
+  let active = true
   for (const level of LEVELS) {
     const orig = target[level] as (...a: unknown[]) => void
     originals.set(level, orig)
     target[level] = (...args: unknown[]) => {
       try {
-        ring.push({ level, text: formatArgs(args), ts: now() })
+        if (active) ring.push({ level, text: formatArgs(args), ts: now() })
       } catch {
         /* capturing must never break the app's console */
       }
       return orig.apply(target, args)
     }
+    installed.set(level, target[level])
   }
   const onError = (e: ErrorEvent) => ring.push({ level: 'error', text: capText(scrubTokens(`Uncaught ${e.message}${e.filename ? ` @ ${e.filename}:${e.lineno}` : ''}`), 2000), ts: now() })
   const onRejection = (e: PromiseRejectionEvent) => ring.push({ level: 'error', text: capText(scrubTokens(`Unhandled rejection: ${stringifyReason(e.reason)}`), 2000), ts: now() })
   win?.addEventListener?.('error', onError as EventListener)
   win?.addEventListener?.('unhandledrejection', onRejection as EventListener)
   return () => {
+    active = false
     for (const level of LEVELS) {
       const orig = originals.get(level)
-      if (orig) target[level] = orig
+      if (orig && target[level] === installed.get(level)) target[level] = orig
     }
     win?.removeEventListener?.('error', onError as EventListener)
     win?.removeEventListener?.('unhandledrejection', onRejection as EventListener)

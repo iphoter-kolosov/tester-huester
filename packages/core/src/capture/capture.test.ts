@@ -6,7 +6,8 @@ import { formatArgs, patchConsole } from './console-buffer'
 import { wrapFetchXhr } from './network-buffer'
 import { toStep } from './actions'
 import { assembleBundle, reproSteps, CAPS } from './bundle'
-import type { ConsoleEntry, NetworkEntry, ActionStep, ActionEventLike } from './index'
+import type { ConsoleEntry, NetworkEntry, ActionStep } from './types'
+import type { ActionEventLike } from './actions'
 
 // ---- off-DOM fake element (finder() throws off-DOM → selector falls back to CSS, candidates still read) ----
 function fakeEl(tag: string, attrs: Record<string, string> = {}, opts: { text?: string; value?: string } = {}): any {
@@ -55,6 +56,8 @@ const fixedNow = () => 1_000
   assert.equal(sel.role, 'button', 'implicit role for <button>')
   assert.equal(sel.text, 'Save changes')
   assert.equal(sel.testid, 'save')
+  const field = fakeEl('input', { type: 'password' }, { value: 'must-stay-private' })
+  assert.ok(!JSON.stringify(bestSelector(field)).includes('must-stay-private'))
   const link = fakeEl('a', { href: '/x', 'aria-label': 'Home' })
   const ls = bestSelector(link)
   assert.equal(ls.role, 'link')
@@ -78,10 +81,14 @@ const fixedNow = () => 1_000
   fake.log('hello', 42)
   fake.error('boom')
   assert.equal(ring.size, 2, 'console teed into ring')
-  assert.equal(ring.all()[0].text, 'hello 42')
-  assert.equal(ring.all()[1].level, 'error')
+  assert.equal(ring.all()[0]!.text, 'hello 42')
+  assert.equal(ring.all()[1]!.level, 'error')
   assert.equal(realCalls, 2, 'original console still called')
+  const retained = fake.log
+  const later = (...args: unknown[]) => retained(...args)
+  fake.log = later
   unpatch()
+  assert.equal(fake.log, later, 'leave later host instrumentation installed')
   fake.log('after')
   assert.equal(ring.size, 2, 'unpatch stops capture')
 }
@@ -95,7 +102,7 @@ const fixedNow = () => 1_000
   const unwrap = wrapFetchXhr(ring, win, now)
   await win.fetch('https://api.x/thing?token=zzz', { method: 'POST' })
   assert.equal(ring.size, 1, 'fetch recorded')
-  const e = ring.all()[0]
+  const e = ring.all()[0]!
   assert.equal(e.method, 'POST')
   assert.equal(e.status, 204)
   assert.equal(e.kind, 'fetch')
@@ -106,8 +113,8 @@ const fixedNow = () => 1_000
   const ring2 = new Ring<NetworkEntry>(10)
   const unwrap2 = wrapFetchXhr(ring2, win2, () => 0)
   await assert.rejects(() => win2.fetch('https://api.x/fail'), /offline/)
-  assert.equal(ring2.all()[0].status, 0, 'failed fetch => status 0')
-  assert.ok(ring2.all()[0].error?.includes('offline'))
+  assert.equal(ring2.all()[0]!.status, 0, 'failed fetch => status 0')
+  assert.ok(ring2.all()[0]!.error?.includes('offline'))
   unwrap()
   unwrap2()
 }
@@ -142,12 +149,12 @@ const fixedNow = () => 1_000
     now: fixedNow,
   })
   assert.equal(bundle.console.length, CAPS.console, 'console capped')
-  assert.equal(bundle.console[0].text, `l${150 - CAPS.console}`, 'kept the most recent console')
+  assert.equal(bundle.console[0]!.text, `l${150 - CAPS.console}`, 'kept the most recent console')
   assert.equal(bundle.network.length, 0)
   assert.equal(bundle.capturedAt, 1000)
   const steps = reproSteps(bundle)
   assert.equal(steps[0], '1. Click button "Login"')
-  assert.ok(steps[1].startsWith('2. Type "a@b.com" into textbox "Email"'))
+  assert.ok(steps[1]!.startsWith('2. Type "a@b.com" into textbox "Email"'))
   assert.equal(steps[2], '3. Press Enter on "#email"')
 }
 
