@@ -217,7 +217,9 @@ export function createEditor({ t, button, snapshot, send }: Options) {
         toast.textContent = t.sent + id
         toastTimer = window.setTimeout(() => { toast.hidden = true }, 4000)
       } catch (e) {
-        if (run === generation) tell(e instanceof Error ? e.message : String(e), true)
+        // fetch() rejects with a browser-specific TypeError ("Failed to fetch", "Load failed") on CORS or network loss;
+        // the reader of a localized window needs its language and a next step, not the engine's English.
+        if (run === generation) tell(e instanceof TypeError ? t.sendFailed : e instanceof Error ? e.message : String(e), true)
       } finally {
         sending = cancel.disabled = submit.disabled = note.disabled = tools.inert = false
       }
