@@ -15,7 +15,9 @@ Extracted from the QA/feedback system built inside eRENTAL.
 - **How to run it:** `README.md`
 - **Releasing the extension:** bump `apps/extension/package.json` version, run
   `scripts/release-extension.sh "что нового" …`, commit, deploy the board — installed extensions see
-  «⬆ Новая версия» via `GET /api/extension`.
+  «⬆ Новая версия» via `GET /api/extension`. `build`/`zip` run `scripts/check-worker.mjs`: background.js must
+  start without a page (no `document`, no bare `import.meta`) and listen to commands and messages — 0.3.1 shipped
+  with a dead worker, so the popup buttons and both shortcuts did nothing.
   An unpacked install whose folder gets the new files reloads itself within ~2 min (`lib/selfupdate.ts`,
   needs developer mode on in that browser profile — it is, wherever «Load unpacked» was used).
 

@@ -8,7 +8,10 @@ export type Config = {
 // setup; local dev falls back to localhost. Vite statically inlines import.meta.env at build, so this is a
 // compile-time constant in the bundle. A per-user popup override (chrome.storage) still wins at runtime.
 const ENV_COLLECTOR =
-  (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_TH_COLLECTOR) ||
+  // Only `import.meta.env.X` may appear here. A bare `import.meta` (even under typeof) makes Vite's IIFE build
+  // emit `{url: new URL(..., document.baseURI)}`, and the service worker has no document: background.js died on
+  // its first line and the popup buttons and both shortcuts went dead (18.12.2026). scripts/check-worker.mjs.
+  ((import.meta as { env?: Record<string, string | undefined> }).env?.VITE_TH_COLLECTOR) ||
   (typeof process !== 'undefined' && process.env?.VITE_TH_COLLECTOR) ||
   ''
 
