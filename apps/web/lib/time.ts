@@ -21,6 +21,9 @@ export function agoLong(ms: number, now: number = Date.now()): string {
 }
 
 /** Точное время для подсказки — то, что человек читает, когда относительное «5 дн» его не устраивает. */
+// Пояс задан явно: страница рисуется на сервере в UTC, и «действует до 02:12» читалось на час раньше
+// будапештского времени владельца (23.12.2026, код подключения Alex).
+export const BOARD_TIME_ZONE = 'Europe/Budapest'
 export function exact(ms: number): string {
-  return new Date(ms).toLocaleString('ru-RU')
+  return new Date(ms).toLocaleString('ru-RU', { timeZone: BOARD_TIME_ZONE })
 }

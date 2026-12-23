@@ -100,6 +100,26 @@ Load `apps/extension/.output/chrome-mv3/` in Developer mode on `chrome://extensi
 For a tester, issue a single-use code at `/browsers` and enter it in the popup within 24 hours.
 For the owner, sign in and open `/extension/owner` in the same profile.
 
+### Код подключения без браузера
+
+На хабе укажите абсолютный путь проекта агента из `~/.claude.json`. Скрипт берёт
+`TH_COLLECTOR` и `TH_INGEST_KEY` из `projects[путь].mcpServers.tester-huester.env`.
+Общие настройки допустимы только при совпадении непустого `TH_AGENT`.
+
+```bash
+scripts/pair-code.py --project-dir /srv/projects/shop --list
+scripts/pair-code.py --project-dir /srv/projects/shop --user "Анна" --secret shop-browser --session "$SESSION_ID"
+```
+
+`GET /api/browser/code` показывает пользователей проекта без кодов. При совпадении имён передайте
+в `--user` ID из списка. `POST /api/browser/code` выпускает код для активного пользователя.
+Оба запроса требуют ключ записи в `x-ingest-key`. Подключённый браузер получит доступ ко всем
+проектам, назначенным этому пользователю на `/browsers`.
+
+Скрипт передаёт код в хранилище хаба и показывает срок по Будапешту. Код одноразовый, действует
+24 часа. Новый выпуск сразу отменяет прежний код, сохраняя подключённые браузеры. Если запись
+в хранилище не удалась, устраните причину и повторите выпуск.
+
 ---
 
 ## D. Connect the MCP server to your project chat

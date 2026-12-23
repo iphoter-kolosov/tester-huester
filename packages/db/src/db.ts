@@ -697,6 +697,31 @@ export const repo = {
     const reports = new Map((db().prepare('SELECT browser_user, COUNT(*) AS n FROM reports WHERE browser_user IS NOT NULL GROUP BY browser_user').all() as any[]).map((r) => [r.browser_user, r.n as number]))
     return users.map((u) => toBrowserUser(u, counts.get(u.id)?.n ?? 0, reports.get(u.id) ?? 0))
   },
+  listBrowserUsersOfProject(projectId: string) {
+    // Keep codes and other project memberships out of the agent-facing query.
+    const rows = db().prepare(`SELECT id, name, active, pair_expires AS codeExpires,
+        (SELECT COUNT(*) FROM browser_tokens WHERE user_id = u.id) AS browsers,
+        active = 1 AND pair_code IS NOT NULL AND pair_expires > ? AS codeLive
+      FROM browser_users u WHERE ? IN (SELECT value FROM json_each(u.projects))
+      ORDER BY created_at ASC`).all(Date.now(), projectId) as {
+      id: string; name: string; active: number; browsers: number; codeLive: number; codeExpires: number | null
+    }[]
+    return rows.map((u) => ({ ...u, active: !!u.active, codeLive: !!u.codeLive }))
+  },
+  issueBrowserCode(projectId: string, userId: string):
+    | { ok: true; code: string; expires: number; user: { id: string; name: string } }
+    | { ok: false; error: 'unknown_user' | 'inactive_user' | 'not_your_user' } {
+    const code = newPairCode()
+    const expires = Date.now() + PAIR_CODE_TTL_MS
+    // Check access in the write itself: the owner can disable or move this user concurrently.
+    const user = db().prepare(`UPDATE browser_users SET pair_code = ?, pair_expires = ?
+      WHERE id = ? AND active = 1 AND ? IN (SELECT value FROM json_each(browser_users.projects))
+      RETURNING id, name`).get(code, expires, userId, projectId) as { id: string; name: string } | undefined
+    if (user) return { ok: true, code, expires, user: { id: user.id, name: user.name } }
+    const row = db().prepare('SELECT active FROM browser_users WHERE id = ?').get(userId)
+    if (!row) return { ok: false, error: 'unknown_user' }
+    return { ok: false, error: row.active ? 'not_your_user' : 'inactive_user' }
+  },
   getBrowserUser(id: string): BrowserUser | null {
     const u = db().prepare('SELECT * FROM browser_users WHERE id = ?').get(id) as any
     if (!u) return null

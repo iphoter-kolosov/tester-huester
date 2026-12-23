@@ -37,7 +37,9 @@ Extracted from the QA/feedback system built inside eRENTAL.
    Derive key captions from `feedback/layout.ts`. The default layout is `gamer`. See `docs/parity.md`.
 
 5. **Paired browsers (0.3.0).** A person's browser (tester, worker) is paired on the dashboard `/browsers` with an
-   single-use 8-character code valid for 24 hours. The extension then sends `browserToken`, and the board files the note under that person and only
+   single-use 8-character code valid for 24 hours. Agents can issue a replacement for an active user of their
+   project via `scripts/pair-code.py` and `/api/browser/code` (write key only, code goes straight to the hub vault).
+   The extension then sends `browserToken`, and the board files the note under that person and only
    into the projects the owner ticked (first = default board). A move (`toProjectKey`) out of that set is refused
    (`browser_scope`), and the hub's Хуестер routes only among them (`allowedBoards`, agent-hub `qa/huyester.ts`).
    Public install guide for Windows Chrome/Brave: `/extension` (RU/EN/HU); permanent zip: `/extension/latest.zip`.
