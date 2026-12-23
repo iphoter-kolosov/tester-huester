@@ -34,11 +34,11 @@ async function createUser(form: FormData) {
   revalidatePath(ROUTE_BROWSERS)
 }
 
-async function saveUser(form: FormData) {
-  'use server'
+// Кнопка несёт своё действие (formAction), а не name="op": при работе скриптов React отправлял форму без
+// нажатой кнопки, и «Новый код» молча выполнял «Сохранить» (23.12.2026, код для Alex не выпускался).
+async function runUser(form: FormData, op: string) {
   if (!(await isAuthed())) return
   const id = String(form.get('id') || '')
-  const op = String(form.get('op') || 'save')
   if (op === 'delete') repo.deleteBrowserUser(id)
   else if (op === 'code') repo.updateBrowserUser(id, { newCode: true })
   else if (op === 'revoke') repo.updateBrowserUser(id, { revokeBrowsers: true })
@@ -47,6 +47,12 @@ async function saveUser(form: FormData) {
   else repo.updateBrowserUser(id, { name: String(form.get('name') || ''), projects: projectsFrom(form) })
   revalidatePath(ROUTE_BROWSERS)
 }
+async function saveUser(form: FormData) { 'use server'; await runUser(form, 'save') }
+async function codeUser(form: FormData) { 'use server'; await runUser(form, 'code') }
+async function revokeUser(form: FormData) { 'use server'; await runUser(form, 'revoke') }
+async function offUser(form: FormData) { 'use server'; await runUser(form, 'off') }
+async function onUser(form: FormData) { 'use server'; await runUser(form, 'on') }
+async function deleteUser(form: FormData) { 'use server'; await runUser(form, 'delete') }
 
 const showCode = (c: string) => `${c.slice(0, 4)}-${c.slice(4)}`
 
@@ -97,11 +103,11 @@ function UserCard({ u, projects }: { u: BrowserUser; projects: Project[] }) {
         </fieldset>
         {!u.projects.length && <p className={s.warn}>{FIRST_DEFAULT_HINT}</p>}
         <div className={s.actions}>
-          <Button variant="primary" type="submit" name="op" value="save">Сохранить</Button>
-          <Button variant="ghost" type="submit" name="op" value="code">Новый код</Button>
-          <Button variant="ghost" type="submit" name="op" value="revoke" disabled={!u.browsers}>Отключить браузеры</Button>
-          <Button variant="quiet" type="submit" name="op" value={u.active ? 'off' : 'on'}>{u.active ? 'Выключить' : 'Включить'}</Button>
-          <Button variant="danger" type="submit" name="op" value="delete">Удалить</Button>
+          <Button variant="primary" type="submit" formAction={saveUser}>Сохранить</Button>
+          <Button variant="ghost" type="submit" formAction={codeUser}>Новый код</Button>
+          <Button variant="ghost" type="submit" formAction={revokeUser} disabled={!u.browsers}>Отключить браузеры</Button>
+          <Button variant="quiet" type="submit" formAction={u.active ? offUser : onUser}>{u.active ? 'Выключить' : 'Включить'}</Button>
+          <Button variant="danger" type="submit" formAction={deleteUser}>Удалить</Button>
         </div>
       </form>
     </article>
