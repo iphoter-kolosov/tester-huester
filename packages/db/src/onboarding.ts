@@ -221,7 +221,9 @@ export function buildConnectSnippet(x: { collector: string; readKey: string; rep
     // The dashboard prints two keys per project on separate rows; naming the wrong row sends the owner to paste
     // the read key twice, and the failure only surfaces later, at the first create_task.
     '  -e TH_INGEST_KEY=<ingest key th_… — dashboard, projects → ingest; create_task needs it> \\',
-    `  -- pnpm -C "${x.repoPath ?? REPO_PATH_PLACEHOLDER}" --filter @th/mcp remote`,
+    // Bare node on the launcher, not `pnpm --filter @th/mcp remote`: the server is started for EVERY agent turn, and
+    // the pnpm + tsx wrappers were five extra processes and ~80 MB each time. Same string as scripts/lib/mcp-entry.mjs.
+    `  -- node "${x.repoPath ?? REPO_PATH_PLACEHOLDER}/apps/mcp/bin/remote.mjs"`,
   ].join('\n')
 }
 

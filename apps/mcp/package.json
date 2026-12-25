@@ -9,6 +9,7 @@
   "scripts": {
     "start": "tsx src/index.ts",
     "remote": "tsx src/remote.ts",
+    "launcher-e2e": "node bin/launcher-e2e.mjs",
     "smoke": "tsx src/smoke.ts",
     "docs": "tsx src/docs.ts",
     "instructions-e2e": "tsx src/instructions-e2e.ts",
@@ -23,6 +24,7 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "esbuild": "0.28.1",
     "tsx": "^4.19.2"
   }
 }

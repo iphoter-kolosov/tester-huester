@@ -18,6 +18,7 @@ import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
+import { LAUNCHER_REL, describeLaunch, launchCommand, toPosix } from './lib/mcp-entry.mjs'
 
 const DEFAULT_COLLECTOR = 'https://qa.ihor.work'
 const DEFAULT_SERVER_NAME = 'tester-huester'
@@ -79,13 +80,6 @@ class Abort extends Error {
 }
 const fail = (...lines) => {
   throw new Abort(lines)
-}
-
-function toPosix(p) {
-  // Claude Code хранит каталоги в ~/.claude.json с прямыми слэшами; запись с обратными — это ВТОРАЯ, чужая
-  // запись для того же каталога, и агент её не увидит.
-  const s = p.replace(/\\/g, '/')
-  return s.replace(/(?<!:)\/+$/, '')
 }
 
 /** Показать ключ так, чтобы его можно было опознать и нельзя было использовать. */
@@ -219,8 +213,8 @@ async function main() {
       'Запись в ~/.claude.json ключуется каталогом агента: для несуществующего она не сработает никогда и молча.',
     )
   }
-  if (!fs.existsSync(path.join(REPO_DIR, 'apps', 'mcp', 'package.json'))) {
-    fail(`В "${REPO_DIR}" нет apps/mcp — команда MCP-сервера из этой копии репозитория не запустится.`)
+  if (!fs.existsSync(path.join(REPO_DIR, LAUNCHER_REL))) {
+    fail(`В "${REPO_DIR}" нет ${LAUNCHER_REL} — команда MCP-сервера из этой копии репозитория не запустится.`)
   }
   rl?.close()
 
@@ -228,7 +222,7 @@ async function main() {
     `\nдоска:    ${boardName} на ${collector}\n` +
     `агент:    ${handle}\n` +
     `каталог:  ${targetDir}\n` +
-    `сервер:   ${serverName} (pnpm -C ${REPO_DIR} --filter @th/mcp remote)\n\n`,
+    `сервер:   ${serverName} (${describeLaunch(REPO_DIR)})\n\n`,
   )
 
   // ── 2. вход на доску тем же паролем, что и в панели ───────────────────────────────────────────────────────
@@ -286,8 +280,8 @@ async function main() {
 
   const entry = {
     type: 'stdio',
-    command: 'pnpm',
-    args: ['-C', REPO_DIR, '--filter', '@th/mcp', 'remote'],
+    // Один процесс node (scripts/lib/mcp-entry.mjs). Уже подключённых на эту команду переводит relink-agents.mjs.
+    ...launchCommand(REPO_DIR),
     env: {
       TH_COLLECTOR: collector,
       TH_PROJECT_KEY: project.readKey,

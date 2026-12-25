@@ -54,7 +54,7 @@ claude mcp add tester-huester -s local \
   -e TH_PROJECT_KEY=<AGENT_КЛЮЧ_ПРОЕКТА (read key thr_…)> \
   -e TH_AGENT=<the-handle-this-agent-answers-to> \
   -e TH_INGEST_KEY=<ingest key th_… — dashboard, projects → ingest; create_task needs it> \
-  -- pnpm -C "<path to your tester-huester checkout>" --filter @th/mcp remote
+  -- node "<path to your tester-huester checkout>/apps/mcp/bin/remote.mjs"
 ```
 
 - After adding or changing this, RESTART the agent application — MCP servers are read once at startup.

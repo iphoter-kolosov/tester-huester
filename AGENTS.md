@@ -66,6 +66,14 @@ Extracted from the QA/feedback system built inside eRENTAL.
 - **DB is raw `node:sqlite`** in `packages/db/src/db.ts` (zero deps). Despite the SPEC mentioning
   Drizzle/Postgres, **Drizzle is not used** — `packages/db/src/schema.ts` and `client.ts` are empty
   stubs. Columns map 1:1 to an eventual Postgres schema.
+- **Agents start the remote MCP as one bare `node` process:** `node apps/mcp/bin/remote.mjs` (the command
+  `scripts/add-agent.mjs` writes, defined once in `scripts/lib/mcp-entry.mjs`). The launcher runs
+  `apps/mcp/dist/remote.mjs`, a bundle it rebuilds itself whenever a source input changed (`bin/bundle.mjs`), so
+  `git pull` still reaches the next start without a build step. Never put `pnpm`/`npx`/`tsx` back into that
+  command: the server starts for every agent turn, and the wrappers cost five extra processes and ~80 MB each
+  time (measured 25.12.2026: 122–146 MB → 35–45 MB). After changing the command, `scripts/relink-agents.mjs`
+  moves already connected agents to it — `add-agent.mjs` never rewrites an existing entry.
+  Checks: `pnpm --filter @th/mcp launcher-e2e`, `node scripts/relink-agents-e2e.mjs`.
 - Dashboard sign-in is controlled by `DASH_PASSWORD`. Owner passes always require a signed login.
 - The collector limits JSON to 64 MiB (Embed 12 MiB) and checks compressed replays before storing attachments.
   Authenticated raw image/video uploads are limited to 12/40 MiB. Runtime files are served via `/api/asset`.

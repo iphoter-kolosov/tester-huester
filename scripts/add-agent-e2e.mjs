@@ -140,8 +140,9 @@ try {
     assert.equal(ok.code, 0, ok.err || ok.out)
     entry = entryOf(agentDir)
     assert.ok(entry, `нет записи для ${agentDir}: ${readConfig().slice(0, 400)}`)
-    assert.equal(entry.command, 'pnpm')
-    assert.deepEqual(entry.args, ['-C', repoDir.replace(/\\/g, '/'), '--filter', '@th/mcp', 'remote'])
+    // Один процесс node, без pnpm и tsx: сервер поднимается на каждый ход агента, и обёртки стоили ~80 МБ на ход.
+    assert.equal(entry.command, 'node')
+    assert.deepEqual(entry.args, [`${repoDir.replace(/\\/g, '/')}/apps/mcp/bin/remote.mjs`])
   })
 
   check('6 в записи есть ВСЕ четыре переменные, включая TH_AGENT — ради него всё и написано', () => {

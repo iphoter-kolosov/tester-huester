@@ -72,7 +72,7 @@ assert.match(snippet, /TH_INGEST_KEY=<ingest key/, 'the WRITE key is a placehold
 assert.ok(snippet.includes(REPO_PATH_PLACEHOLDER), 'and the checkout path is left blank rather than guessed')
 assert.match(
   buildConnectSnippet({ collector: 'https://qa.example', readKey: 'thr_abc123', repoPath: '/srv/th' }),
-  /-C "\/srv\/th"/,
+  /-- node "\/srv\/th\/apps\/mcp\/bin\/remote\.mjs"$/,
   'a caller that knows the path can fill it in',
 )
 
