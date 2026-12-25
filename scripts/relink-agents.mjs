@@ -6,7 +6,11 @@
 // продолжали бы поднимать `pnpm --filter @th/mcp remote` — шесть процессов и ~123 МБ на каждый ход вместо одного
 // процесса и ~40 МБ. Этот скрипт меняет в записях ТОЛЬКО command и args; ключи, имя агента и адрес доски остаются.
 //
-//   node scripts/relink-agents.mjs                 все записи этого сервера в ~/.claude.json
+// Файлов настроек несколько: ход с отдельным входом подписки (CLAUDE_CONFIG_DIR) читает СВОЙ .claude.json из
+// ~/.claude-accounts/<вход>/, а не общий. 25.12.2026 перевод одного ~/.claude.json не изменил ни одного хода хаба:
+// все они шли через такой вход. Поэтому обходятся все.
+//
+//   node scripts/relink-agents.mjs                 все записи этого сервера в ~/.claude.json и ~/.claude-accounts/*/.claude.json
 //   node scripts/relink-agents.mjs --dir <каталог> только запись одного каталога агента (проба перед остальными)
 //   node scripts/relink-agents.mjs --dry-run       показать, что изменится, и ничего не записать
 //
@@ -19,7 +23,8 @@ import { LAUNCHER_REL, classifyLaunch, describeLaunch, launchCommand, toPosix } 
 
 const DEFAULT_SERVER_NAME = 'tester-huester'
 const REPO_DIR = toPosix(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'))
-const CONFIG_FILE = path.join(os.homedir(), '.claude.json')
+const MAIN_CONFIG = path.join(os.homedir(), '.claude.json')
+const ACCOUNTS_DIR = path.join(os.homedir(), '.claude-accounts')
 /** Код выхода «записано, но часть записей снова старая»: файл между чтением и записью переписал кто-то ещё. */
 const EXIT_RACED = 2
 
@@ -64,13 +69,22 @@ function parseArgs(argv) {
   return flags
 }
 
-function readConfig() {
-  if (!fs.existsSync(CONFIG_FILE)) fail(`Файла ${CONFIG_FILE} нет — переводить нечего.`)
-  const raw = fs.readFileSync(CONFIG_FILE, 'utf8')
+/** Общий файл настроек и файлы отдельных входов подписки — те, что есть на диске. */
+function configFiles() {
+  const accounts = fs.existsSync(ACCOUNTS_DIR)
+    ? fs.readdirSync(ACCOUNTS_DIR).sort().map((name) => path.join(ACCOUNTS_DIR, name, '.claude.json'))
+    : []
+  const files = [MAIN_CONFIG, ...accounts].filter((file) => fs.existsSync(file))
+  if (files.length === 0) fail(`Файла ${MAIN_CONFIG} нет — переводить нечего.`)
+  return files
+}
+
+function readConfig(file) {
+  const raw = fs.readFileSync(file, 'utf8')
   try {
     return { raw, config: JSON.parse(raw) }
   } catch (e) {
-    fail(`${CONFIG_FILE} не разбирается как JSON: ${String(e?.message ?? e)}`, 'Чинить его вслепую скрипт не будет.')
+    fail(`${file} не разбирается как JSON: ${String(e?.message ?? e)}`, 'Чинить его вслепую скрипт не будет.')
   }
 }
 
@@ -99,14 +113,25 @@ function main() {
     fail(`В "${REPO_DIR}" нет ${LAUNCHER_REL} — переводить записи на команду, которая не запустится, нельзя.`)
   }
 
-  const { raw, config } = readConfig()
-  const before = survey(config, serverName, onlyDir)
-  const total = before.current.length + before.legacy.length + before.foreign.length
+  const files = configFiles()
+  // Сначала разобрать все: нечитаемый второй файл должен остановить работу до первой записи, а не посередине.
+  const surveyed = files.map((file) => survey(readConfig(file).config, serverName, onlyDir))
+  const total = surveyed.reduce((n, f) => n + f.current.length + f.legacy.length + f.foreign.length, 0)
   if (onlyDir && total === 0) fail(`Для каталога ${onlyDir} сервер "${serverName}" не настроен — подключает его add-agent.mjs.`)
 
+  out(`команда:  ${describeLaunch(REPO_DIR)}\n`)
+  let moved = 0
+  for (const file of files) moved += relinkFile(file, serverName, onlyDir, flags.dryRun)
+  if (moved > 0) out('Работающие агенты подхватят новую команду со следующего запуска: MCP-серверы читаются один раз при старте.\n')
+}
+
+/** Перевести записи одного файла настроек. Возвращает, сколько переведено. */
+function relinkFile(file, serverName, onlyDir, dryRun) {
+  const { raw, config } = readConfig(file)
+  const before = survey(config, serverName, onlyDir)
+  const total = before.current.length + before.legacy.length + before.foreign.length
   out(
-    `команда:  ${describeLaunch(REPO_DIR)}\n` +
-    `записей сервера "${serverName}": ${total} — на прежней команде ${before.legacy.length}, ` +
+    `${file}\nзаписей сервера "${serverName}": ${total} — на прежней команде ${before.legacy.length}, ` +
     `уже на нынешней ${before.current.length}, со своей командой ${before.foreign.length}\n`,
   )
   for (const dir of before.foreign) {
@@ -115,28 +140,28 @@ function main() {
   }
   if (before.legacy.length === 0) {
     out('переводить нечего.\n')
-    return
+    return 0
   }
-  if (flags.dryRun) {
+  if (dryRun) {
     for (const dir of before.legacy) out(`  перевёл бы ${dir}\n`)
     out('--dry-run: ничего не записано.\n')
-    return
+    return 0
   }
 
   for (const dir of before.legacy) Object.assign(config.projects[dir].mcpServers[serverName], launchCommand(REPO_DIR))
 
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.(\d+)Z$/, '-$1').replace('T', '-')
-  const backup = `${CONFIG_FILE}.bak-${stamp}`
-  fs.copyFileSync(CONFIG_FILE, backup)
+  const backup = `${file}.bak-${stamp}`
+  fs.copyFileSync(file, backup)
   // Формат сохраняется как был — та же причина, что в add-agent.mjs: правку должно быть видно в сравнении.
   const pretty = raw.includes('\n')
   const next = JSON.stringify(config, null, pretty ? 2 : 0) + (raw.endsWith('\n') ? '\n' : '')
   // Через соседний файл и переименование: приложение агента читает этот файл на каждом ходу, и половину записи
   // оно увидеть не должно. Права — как у оригинала: в файле ключи досок.
-  const tmp = `${CONFIG_FILE}.relink-${process.pid}.tmp`
+  const tmp = `${file}.relink-${process.pid}.tmp`
   try {
-    fs.writeFileSync(tmp, next, { encoding: 'utf8', mode: fs.statSync(CONFIG_FILE).mode })
-    fs.renameSync(tmp, CONFIG_FILE)
+    fs.writeFileSync(tmp, next, { encoding: 'utf8', mode: fs.statSync(file).mode })
+    fs.renameSync(tmp, file)
   } catch (e) {
     fs.rmSync(tmp, { force: true })
     throw e
@@ -145,14 +170,13 @@ function main() {
   // Доказательство с диска, а не намерение. Приложение агента само переписывает этот файл; попади его запись между
   // нашим чтением и переименованием — часть записей вернулась бы к прежней команде. Тогда это видно здесь, и
   // повторный запуск доделывает остаток.
-  const after = survey(readConfig().config, serverName, onlyDir)
+  const after = survey(readConfig(file).config, serverName, onlyDir)
   out(`переведено: ${before.legacy.length - after.legacy.length} из ${before.legacy.length}; резервная копия ${path.basename(backup)}\n`)
   if (after.legacy.length > 0) {
     out(`ОСТАЛОСЬ на прежней команде: ${after.legacy.length} — файл в это время переписал кто-то ещё. Запустите ещё раз.\n`)
     process.exitCode = EXIT_RACED
-    return
   }
-  out('Работающие агенты подхватят новую команду со следующего запуска: MCP-серверы читаются один раз при старте.\n')
+  return before.legacy.length - after.legacy.length
 }
 
 try {

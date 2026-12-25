@@ -73,6 +73,8 @@ Extracted from the QA/feedback system built inside eRENTAL.
   command: the server starts for every agent turn, and the wrappers cost five extra processes and ~80 MB each
   time (measured 25.12.2026: 122–146 MB → 35–45 MB). After changing the command, `scripts/relink-agents.mjs`
   moves already connected agents to it — `add-agent.mjs` never rewrites an existing entry.
+  It walks `~/.claude.json` AND every `~/.claude-accounts/*/.claude.json`: a hub turn on a separate subscription login
+  reads only the latter, so moving the main file alone changes nothing for it.
   Checks: `pnpm --filter @th/mcp launcher-e2e`, `node scripts/relink-agents-e2e.mjs`.
 - Dashboard sign-in is controlled by `DASH_PASSWORD`. Owner passes always require a signed login.
 - The collector limits JSON to 64 MiB (Embed 12 MiB) and checks compressed replays before storing attachments.

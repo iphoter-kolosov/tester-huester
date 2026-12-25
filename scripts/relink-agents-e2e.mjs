@@ -122,6 +122,31 @@ try {
     assert.equal(missing.code, 1)
     assert.ok(missing.err.includes('add-agent.mjs'), missing.err)
   })
+
+  // Ход с отдельным входом подписки читает свой файл: перевести только общий значит не изменить у него ничего.
+  seed(false)
+  const account = path.join(home, '.claude-accounts', 'second')
+  const accountFile = path.join(account, '.claude.json')
+  fs.mkdirSync(account, { recursive: true })
+  fs.mkdirSync(path.join(home, '.claude-accounts', 'empty'))
+  fs.writeFileSync(path.join(home, '.claude-accounts', 'accounts.json'), '{}')
+  fs.writeFileSync(accountFile, JSON.stringify({ projects: { '/p/one': { mcpServers: { 'tester-huester': old('one') } } } }), { mode: 0o600 })
+  const both = run()
+  check('10 переводятся и файлы отдельных входов подписки, копия ложится рядом с каждым', () => {
+    assert.equal(both.code, 0, both.err)
+    const moved = JSON.parse(fs.readFileSync(accountFile, 'utf8')).projects['/p/one'].mcpServers['tester-huester']
+    assert.deepEqual(moved, { ...old('one'), command: 'node', args: NOW_ARGS })
+    assert.deepEqual(entry('/p/one').args, NOW_ARGS)
+    assert.equal(fs.readdirSync(account).filter((f) => f.startsWith('.claude.json.bak-')).length, 1)
+  })
+
+  seed(false)
+  fs.writeFileSync(accountFile, '{не json')
+  const broken = run()
+  check('11 нечитаемый файл входа — отказ до первой записи', () => {
+    assert.equal(broken.code, 1)
+    assert.deepEqual(entry('/p/one').args, OLD_ARGS)
+  })
 } finally {
   fs.rmSync(home, { recursive: true, force: true })
 }
