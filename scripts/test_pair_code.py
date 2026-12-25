@@ -137,7 +137,8 @@ class TestPairCode(unittest.TestCase):
             client.close()
             thread.join(timeout=2)
         if (
-            CODE in result.stdout + result.stderr
+            # --print-json exists to hand the code to the hub's cabinet button; stderr must stay clean even there.
+            CODE in ("" if "--print-json" in args else result.stdout) + result.stderr
             or "test-write" in result.stdout + result.stderr
         ):
             self.fail("Secret leaked to stdout or stderr")
@@ -211,3 +212,9 @@ class TestPairCode(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("TH_COLLECTOR", result.stderr)
         self.assertFalse(self.requests)
+
+    def test_print_json_skips_vault(self):
+        result = self.run_cli("--user", USER["id"], "--print-json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {"code": CODE, "expires": EXPIRES})
+        self.assertFalse((self.home / "receipt").exists())

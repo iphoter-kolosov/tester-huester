@@ -174,10 +174,18 @@ def main():
     mode.add_argument("--user", help="Имя или ID пользователя")
     parser.add_argument("--secret", help="Имя секрета в хранилище")
     parser.add_argument("--session", help="ID диалога в хабе")
+    parser.add_argument(
+        "--print-json",
+        action="store_true",
+        help="Код в stdout вместо хранилища: только для кнопки кабинета в хабе",
+    )
     args = parser.parse_args()
     if not args.project_dir.is_absolute():
         parser.error("--project-dir требует абсолютный путь")
-    if args.list:
+    if args.print_json:
+        if args.list or args.secret is not None or args.session is not None:
+            parser.error("--print-json работает только с --user")
+    elif args.list:
         if args.secret is not None or args.session is not None:
             parser.error("--list не требует --secret и --session")
     elif not all(
@@ -194,7 +202,11 @@ def main():
             r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", user, re.IGNORECASE
         )
         body = {"userId": user.lower()} if is_id else {"name": user}
-        store_code(request(url, key, body), args.secret, args.session)
+        result = request(url, key, body)
+        if args.print_json:
+            print(json.dumps({"code": result["code"], "expires": result["expires"]}))
+        else:
+            store_code(result, args.secret, args.session)
 
 
 if __name__ == "__main__":
